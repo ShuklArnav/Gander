@@ -10,7 +10,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
 - Define commands and nested subcommands with enum variants and fields.
 - Parse flags, value options, and required positional arguments.
 - Add short descriptions, long descriptions, and nested help output.
-- Dispatch through typed `exec` overloads that receive a variant arguments struct.
+- Dispatch through typed `exec` overloads that receive name-keyed argument values.
 - Declare required or defaulted text, integer, and boolean arguments.
 
 ## Requirements
@@ -31,28 +31,28 @@ It also works for enum variant fields.
 
 Create a Goose program that imports Gander, describes the command tree
 with enums, and defines an overload for every value that should execute.
-Command variants carry typed arguments in an `arguments` struct field:
+Command variants declare arguments by name in an `ArgumentSchema`:
 
 ```goose
 import gander from "..";
-
-struct HelloArgs {
-    name: gander::Argument<const u8[:]> =
-        gander::positional_default<const u8[:]>("name", "world"),
-    loud: gander::Argument<bool> = gander::flag("loud"),
-}
 
 enum CLI {
     hello {
         shortdesc: const u8[:] = "Print a greeting",
         desc:      const u8[:] = "",
-        arguments: HelloArgs = HelloArgs { .. },
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::positional_default<const u8[:]>("name", "world"),
+            gander::flag("loud"),
+        ]),
     },
 }
 
 fn exec(_: CLI) {}
-fn exec(_: CLI.hello, args: HelloArgs) {
-    print("Hello ", args.name.value, "!");
+fn exec(_: CLI.hello, args: gander::ArgumentValues) {
+    print("Hello ", gander::get_text(args, "name"), "!");
+    if gander::get_boolean(args, "loud") {
+        print("Hello loudly!");
+    }
 }
 
 fn main() {
@@ -60,6 +60,9 @@ fn main() {
     gander::run<CLI>(cli);
 }
 ```
+
+`ArgumentSchema` is a fixed-size view over name-keyed slots. `ArgumentValues`
+is the dictionary passed to handlers.
 
 `run<T>(command)` uses Gander's default parser, which reads the process
 arguments; `run<T>(command, args)` accepts an explicit argument list. To
@@ -85,11 +88,11 @@ without dispatching callbacks.
 After parsing and typed conversion succeed without a help request, Gander calls
 the root `fn exec(_: CLI)` overload exactly once, then calls the overload for
 each selected command in root-to-leaf order. Command callbacks receive the
-variant's arguments struct:
+variant's `ArgumentValues` dictionary:
 
 ```goose
-fn exec(_: CLI.hello, args: HelloArgs) {
-    print(args.name.value);
+fn exec(_: CLI.hello, args: gander::ArgumentValues) {
+    print(gander::get_text(args, "name"));
 }
 ```
 
@@ -99,13 +102,16 @@ all callbacks.
 
 ## Breaking API change
 
-The command-handler API is now typed. Replace old `fn exec(_: CLI.variant)`
-callbacks and global accessors with
-`fn exec(_: CLI.variant, args: SomeArgs)`; root callbacks remain
-`fn exec(_: CLI)`. The old zero-argument command-handler and accessor API
-(`has_option`, `flag`, `option_value`, `positional`, and `positional_count`) is
-removed. Define `arguments` for every command variant, using
-`gander::EmptyArguments` for variants with no arguments.
+Argument declarations now produce an `ArgumentSchema` view over name-keyed
+slots; command handlers receive resolved values as a name-keyed
+`ArgumentValues` dictionary. Replace per-command `*Args` structs and
+`fn exec(_: CLI.variant, args: SomeArgs)` parameters with
+`fn exec(_: CLI.variant, args: gander::ArgumentValues)`; root callbacks remain
+`fn exec(_: CLI)`. Read values with `get_text`, `get_boolean`, and
+`get_integer`, and check whether an argument was explicitly supplied with
+`is_provided`. All accessors fail for unknown names; typed value accessors
+also fail when the stored value has the wrong type. Define `arguments` for
+every command variant, using an empty schema when it has no arguments.
 
 Define an `exec` overload for the root enum and for every command variant
 intended to run. Do not rely on omitted overloads being skipped or resolved in
@@ -117,19 +123,12 @@ The top-level enum supplies the root command. Each variant becomes a
 subcommand name.
 
 ```goose
-struct StartArgs {
-    config: gander::Argument<const u8[:]> =
-        gander::positional<const u8[:]>("config"),
-    port: gander::Argument<i64> =
-        gander::option_default<i64>("port", 8080, "Listen on this port"),
-}
-
 enum CLI {
     serve {
         shortdesc: const u8[:] = "Start the server",
         desc:      const u8[:] = "Start the development server",
+        arguments: gander::ArgumentSchema = gander::arguments([]),
         commands:  ServerCommands,
-        arguments: gander::EmptyArguments = gander::EmptyArguments {},
     },
 }
 
@@ -137,41 +136,52 @@ enum ServerCommands {
     start {
         shortdesc: const u8[:] = "Start",
         desc:      const u8[:] = "",
-        arguments: StartArgs = StartArgs { .. },
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::positional<const u8[:]>("config"),
+            gander::option_default<i64>("port", 8080, "Listen on this port"),
+        ]),
     },
     stop {
         shortdesc: const u8[:] = "Stop",
         desc:      const u8[:] = "",
-        arguments: gander::EmptyArguments = gander::EmptyArguments {},
+        arguments: gander::ArgumentSchema = gander::arguments([]),
     },
 }
 
 fn exec(_: CLI) {}
-fn exec(_: CLI.serve, _args: gander::EmptyArguments) {}
-fn exec(_: ServerCommands.start, args: StartArgs) {
-    print("Serving ", args.config.value, " on ", args.port.value);
+fn exec(_: CLI.serve, _args: gander::ArgumentValues) {}
+fn exec(_: ServerCommands.start, args: gander::ArgumentValues) {
+    print("Serving ", gander::get_text(args, "config"), " on ",
+        gander::get_integer(args, "port"));
 }
-fn exec(_: ServerCommands.stop, _args: gander::EmptyArguments) {}
+fn exec(_: ServerCommands.stop, _args: gander::ArgumentValues) {}
 ```
 
 - `shortdesc` and `desc` control command help text.
 - `commands` names a nested enum type.
-- `arguments` names a struct whose fields declare that command's arguments.
+- `arguments` is an `ArgumentSchema` built from named argument declarations.
 - Variant names become command names without additional conversion.
 
-Use `positional<T>(name, desc?)` and `option<T>(name, desc?)` for required
-values. Use `positional_default<T>(name, default, desc?)` and
-`option_default<T>(name, default, desc?)` for values with defaults. Use
-`flag(name, desc?)` for an optional boolean flag, which defaults to `false`.
+`ArgumentSchema` is a fixed-size view over the key/value slots of a name-keyed
+dictionary; `arguments([ ... ])` builds the dictionary and freezes its slots
+in pooled storage. It exposes `count` and `slots`, not dictionary mutators.
+`ArgumentValues` is the handler's name-keyed dictionary. Positional
+declarations retain their order. Use `positional<T>(name, desc?)` and
+`option<T>(name, desc?)` for required values.
+`positional_default<T>(name, default, desc?)` and
+`option_default<T>(name, default, desc?)` declare values with defaults.
+`flag(name, desc?)` declares a boolean flag that defaults to `false`.
 Supported value types are `const u8[:]`, `bool` (`true` or `false`), and
-`i64`. Each field is a `gander::Argument<T>`; handlers read its typed value
-through `args.field.value` and inspect explicit presence with
-`args.field.provided`. Value options and positionals without defaults are
-required. Use `gander::EmptyArguments {}` for commands with no arguments.
+`i64`. Handlers read values with `get_text(args, name)`,
+`get_boolean(args, name)`, or `get_integer(args, name)` and check explicit
+presence with `is_provided(args, name)`. All accessors fail for unknown
+names; typed value accessors also fail when the stored value has the wrong
+type. Value options and positionals without defaults are required. Use
+`gander::arguments([])` for commands with no arguments.
 
 A flag is written as `--name`; a value option accepts either `--name=value`
 or a value in the next token. `--` ends option parsing, and `-h`/`--help`
-print help. Positionals are ordered by their fields in the arguments struct.
+print help. Positionals are ordered as declared in the `arguments` list.
 The default parser rejects unknown options, invalid typed values, missing
 required arguments, and extra positionals. A defaulted group positional can
 be omitted before a child command; a matching child command name takes

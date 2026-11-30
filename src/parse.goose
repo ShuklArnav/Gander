@@ -21,11 +21,14 @@ struct ParsedPositional {
 
 var parsed_options:     ParsedOption[>..]     = [];
 var parsed_positionals: ParsedPositional[>..] = [];
+var parsed_options_start = 0;
+var parsed_positionals_start = 0;
 // Backing text stays append-only so returned value/error slices remain valid.
 var parsed_text_storage:   u8[>..]          = [];
 var argument_text_storage: u8[>..]          = [];
 var argument_views:        u8[:][>..]       = [];
 var selected_commands:     CommandLink[>..] = [];
+var selected_commands_start = 0;
 var error_command:         CommandLink;
 var help_command:          CommandLink;
 var help_requested = false;
@@ -50,9 +53,9 @@ fn copy_arguments(args) -> u8[:][:] {
 }
 
 fn reset_parse_state() {
-    parsed_options.clear();
-    parsed_positionals.clear();
-    selected_commands.clear();
+    parsed_options_start = parsed_options.len;
+    parsed_positionals_start = parsed_positionals.len;
+    selected_commands_start = selected_commands.len;
     error_command .= null;
     help_command .= null;
     help_requested = false;
@@ -203,13 +206,49 @@ fn valid_argument_value(kind: ArgumentType, value: const u8[:]) -> bool {
     parse_integer(value).valid
 }
 
+fn is_selected_command(command: Command&) -> bool {
+    for selected in selected_commands[selected_commands_start..] {
+        assert(selected);
+        if same_command(selected, command) { return true; }
+    }
+    false
+}
+
 fn validate_parsed_arguments() -> bool {
-    for link in selected_commands {
+    for parsed in parsed_options[parsed_options_start..] {
+        let link = parsed.command;
+        assert(link);
+        if !is_selected_command(link) {
+            return fail(link, "Argument recorded for an unselected command");
+        }
+        let index = option_index(link, parsed.name);
+        if index < 0 {
+            if parsed.kind == OptionKind.flag {
+                return fail(link, "Unknown flag: --", parsed.name);
+            }
+            return fail(link, "Unknown option: --", parsed.name);
+        }
+        if link._options[index].kind != parsed.kind {
+            return fail(link, "Wrong argument kind for --", parsed.name);
+        }
+    }
+    for parsed in parsed_positionals[parsed_positionals_start..] {
+        let link = parsed.command;
+        assert(link);
+        if !is_selected_command(link) {
+            return fail(link, "Argument recorded for an unselected command");
+        }
+        if parsed.index < 0 || parsed.index >= link._positionals.len {
+            return fail(link, "Positional index outside command schema");
+        }
+    }
+
+    for link in selected_commands[selected_commands_start..] {
         assert(link);
         for index in 0..link._positionals.len {
             let positional = link._positionals[index];
             var found = false;
-            for parsed in parsed_positionals {
+            for parsed in parsed_positionals[parsed_positionals_start..] {
                 if same_command(parsed.command, link) && parsed.index == index {
                     found = true;
                     if !valid_argument_value(positional.value_type, parsed.value) {
@@ -223,7 +262,7 @@ fn validate_parsed_arguments() -> bool {
         }
         for option in link._options {
             var found = false;
-            for parsed in parsed_options {
+            for parsed in parsed_options[parsed_options_start..] {
                 if same_command(parsed.command, link)
                     && parsed.name == option.name
                     && parsed.kind == option.kind {
@@ -364,16 +403,10 @@ fn parse_mutable(
     if args.len > 0 { start = 1; }
 
     if !parse_command(command, args, start) {
-        parsed_options.clear();
-        parsed_positionals.clear();
-        selected_commands.clear();
         return false;
     }
 
     if !help_requested && !validate_parsed_arguments() {
-        parsed_options.clear();
-        parsed_positionals.clear();
-        selected_commands.clear();
         return false;
     }
 
@@ -402,7 +435,7 @@ fn find_parsed_argument(
     if kind == ArgumentKind.positional {
         for i in 0..command._positionals.len {
             if command._positionals[i].name == name {
-                for parsed in parsed_positionals {
+                for parsed in parsed_positionals[parsed_positionals_start..] {
                     if same_command(parsed.command, command) && parsed.index == i {
                         result = ParsedValue { true, parsed.value };
                     }
@@ -412,7 +445,7 @@ fn find_parsed_argument(
     } else {
         var option_kind = OptionKind.value;
         if kind == ArgumentKind.flag { option_kind = OptionKind.flag; }
-        for parsed in parsed_options {
+        for parsed in parsed_options[parsed_options_start..] {
             if same_command(parsed.command, command)
                 && parsed.name == name
                 && parsed.kind == option_kind {
@@ -430,31 +463,87 @@ fn convert_argument<T>(value: const u8[:]) -> T {
     else { abort("argument values support const u8[:], bool, and i64"); }
 }
 
-fn resolve_argument<T>(
+fn resolve_argument(
     command:  Command&,
-    argument: Argument<T>,
-) -> Argument<T> {
+    argument: Argument,
+) -> Argument {
     var resolved = argument;
     let parsed = find_parsed_argument(command, argument.name, argument.kind);
     resolved.provided = parsed.found;
     if parsed.found {
         if argument.kind == ArgumentKind.flag {
-            const if same<T, bool> { resolved.value = true; }
-            else { abort("flags must have bool values"); }
+            if argument.value_type != ArgumentType.boolean {
+                abort("flags must have bool values");
+            }
+            resolved.boolean_value = true;
         } else {
-            resolved.value = convert_argument<T>(parsed.value);
+            if argument.value_type == ArgumentType.text {
+                resolved.text_value = parsed.value;
+            } else if argument.value_type == ArgumentType.boolean {
+                resolved.boolean_value = convert_argument<bool>(parsed.value);
+            } else if argument.value_type == ArgumentType.integer {
+                resolved.integer_value = convert_argument<i64>(parsed.value);
+            } else {
+                abort("unsupported argument type");
+            }
         }
     }
     resolved
 }
 
-fn make_arguments<T>(command: Command&, schema: T) -> T {
-    T {
-        const for <NAME, ACCESSOR> in fields<T> {
-            ACCESSOR: resolve_argument(command, schema.ACCESSOR),
-        },
-        ..
+fn make_arguments(
+    command: Command&,
+    schema: ArgumentSchema,
+) -> ArgumentValues {
+    var values: ArgumentValues = dictionary<const u8[:], Argument> {};
+    values.reserve(schema.count);
+    for slot in schema.slots {
+        if slot.tag != 0 {
+            values.insert(slot.key, resolve_argument(command, slot.val));
+        }
     }
+    values
+}
+
+/// Return a parsed text argument by name.
+fn get_text(values: ArgumentValues&, name: const u8[:]) -> const u8[:] {
+    let argument = values.get(name);
+    if !argument { abort("unknown argument name"); }
+    assert(argument);
+    if argument.value_type != ArgumentType.text {
+        abort("argument is not text");
+    }
+    argument.text_value
+}
+
+/// Return a parsed boolean argument by name.
+fn get_boolean(values: ArgumentValues&, name: const u8[:]) -> bool {
+    let argument = values.get(name);
+    if !argument { abort("unknown argument name"); }
+    assert(argument);
+    if argument.value_type != ArgumentType.boolean {
+        abort("argument is not boolean");
+    }
+    argument.boolean_value
+}
+
+/// Return a parsed integer argument by name.
+fn get_integer(values: ArgumentValues&, name: const u8[:]) -> i64 {
+    let argument = values.get(name);
+    if !argument { abort("unknown argument name"); }
+    assert(argument);
+    if argument.value_type != ArgumentType.integer {
+        abort("argument is not integer");
+    }
+    argument.integer_value
+}
+
+/// Whether the argument was explicitly present in the input.
+fn is_provided(values: ArgumentValues&, name: const u8[:]) -> bool {
+    let argument = values.get(name);
+    if !argument { abort("unknown argument name"); }
+    assert(argument);
+    argument.provided
 }
 
 /// A value of the root enum type, for its `exec`
@@ -467,14 +556,14 @@ fn root<T>() -> T {
 
 /// Dispatch the commands recorded by the parser
 recursive fn dispatch<T>(index: i64) {
-    guard index < selected_commands.len else { return; }
-    let command = selected_commands[index];
+    guard index < selected_commands.len - selected_commands_start else { return; }
+    let command = selected_commands[selected_commands_start + index];
     assert(command);
     const for <NAME, VARIANT> in variants<T> {
         if command.name == NAME {
             let variant = VARIANT { .. };
             let arguments = make_arguments(command, variant.arguments);
-            exec(VARIANT { .. }, arguments);
+            exec(VARIANT { .. }, copy(arguments));
             const for <PROP, _, TYPE> in fields<VARIANT> {
                 const if PROP == "commands" {
                     dispatch<TYPE>(index + 1);

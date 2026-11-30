@@ -2,6 +2,8 @@
 
 namespace gander;
 
+import dictionary;
+
 /***************************** The `Commmand` Interface *****************************/
 
 /******************/
@@ -83,14 +85,17 @@ fn command(
     c
 }
 
-/// Recursively create a sub-`Command` from an
-/// enum type to a `Command`
+/// Recursively create sub-`Command`s from a nested enum type.
+fn add_commands<T>(command: Command&) {
+    command.command<T>();
+}
+
 recursive fn command<T>(com: Command&) -> Command& {
     const for <NAME, COMMAND> in variants<T> {
-        let command = COMMAND { .. };
+        var command = COMMAND { .. };
 
-        let shortdesc: const u8[:];
-        let desc:      const u8[:];
+        var shortdesc: const u8[:] = "";
+        var desc:      const u8[:] = "";
         const for <PROP, _> in fields<COMMAND> {
             const if PROP == "shortdesc" {
                 shortdesc = command.shortdesc;
@@ -100,13 +105,11 @@ recursive fn command<T>(com: Command&) -> Command& {
         }
 
         let comm .= com.command(NAME, shortdesc, desc);
-        const for <PROP, _, TYPE> in fields<COMMAND> {
+        const for <PROP, ACCESSOR, TYPE> in fields<COMMAND> {
             const if PROP == "commands" {
-                comm.command<TYPE>();
+                add_commands<TYPE>(comm);
             } const if PROP == "arguments" {
-                const for <ARG_NAME, ARG_ACCESSOR> in fields<TYPE> {
-                    comm.argument(command.arguments.ARG_ACCESSOR);
-                }
+                add_arguments(comm, command);
             }
         }
     }
@@ -158,9 +161,10 @@ enum CommandMetadataKind {
 
 /// Metadata in declaration order for help output
 struct CommandMetadata {
-    kind: CommandMetadataKind,
-    name: const u8[:],
-    desc: const u8[:],
+    kind:    CommandMetadataKind,
+    name:    const u8[:],
+    desc:    const u8[:],
+    ordinal: i64,
 }
 
 enum ArgumentKind {
@@ -180,17 +184,39 @@ enum OptionKind {
     value,
 }
 
-/// Typed command argument declaration and its value passed to `exec`
-struct Argument<T> {
+/// Uniform tagged schema entry and its resolved value passed to `exec`
+struct Argument {
     const name: u8[:],
     const desc: u8[:],
-    kind:        ArgumentKind,
-    value:       T,
-    has_default: bool,
-    provided:    bool,
+    kind:          ArgumentKind,
+    value_type:    ArgumentType,
+    text_value:    const u8[:],
+    boolean_value: bool,
+    integer_value: i64,
+    has_default:   bool,
+    required:      bool,
+    provided:      bool,
+    ordinal:       i64,
 }
 
-struct EmptyArguments {}
+/// A fixed-size view of a name-keyed dictionary's slots. The dictionary is
+/// frozen into pooled storage so schemas can appear before other enum fields.
+struct ArgumentSchemaSlot {
+    key: const u8[:],
+    val: Argument,
+    tag: u32,
+}
+
+struct ArgumentSchema {
+    count: i64                   = 0,
+    slots: ArgumentSchemaSlot[:] = [],
+}
+
+/// Handler values remain mutable name-keyed dictionaries.
+type ArgumentValues = dictionary<const u8[:], Argument>;
+type EmptyArguments = ArgumentSchema;
+
+var argument_schema_pool = slice_pool<ArgumentSchemaSlot> {};
 
 fn argument_type<T>() -> ArgumentType {
     const if same<T, const u8[:]> { return ArgumentType.text; }
@@ -205,10 +231,19 @@ struct Positional {
     const desc: u8[:],
     value_type: ArgumentType,
     required:   bool,
+    ordinal:    i64,
 }
 
 /// A pool where all positional metadata lives
 var positionals = slice_pool<Positional> {};
+
+var schema_text_storage: u8[>..] = [];
+
+fn persist_schema_text(value: const u8[:]) -> const u8[:] {
+    let start = schema_text_storage.len;
+    schema_text_storage.append(value);
+    schema_text_storage[start..]
+}
 
 /// Metadata used by the parser for options and flags
 struct Option {
@@ -222,123 +257,190 @@ struct Option {
 /// A pool where all option metadata lives
 var options = slice_pool<Option> {};
 
+fn make_argument<T>(
+    name:        const u8[:],
+    kind:        ArgumentKind,
+    value:       T,
+    has_default: bool,
+    desc:        const u8[:] = "",
+) -> Argument {
+    let value_type = argument_type<T>();
+    var text_value: const u8[:] = "";
+    var boolean_value = false;
+    var integer_value = 0;
+    const if same<T, const u8[:]> { text_value = value; }
+    else const if same<T, bool> { boolean_value = value; }
+    else const if same<T, i64> { integer_value = value; }
+    Argument {
+        name,
+        desc,
+        kind,
+        value_type,
+        text_value,
+        boolean_value,
+        integer_value,
+        has_default,
+        !has_default && kind != ArgumentKind.flag,
+        false,
+        -1,
+    }
+}
+
 fn positional<T>(
     name: const u8[:],
     desc: const u8[:] = "",
-) -> Argument<T> {
-    argument_type<T>();
-    Argument<T> {
-        name,
-        desc,
-        ArgumentKind.positional,
-        default<T>(),
-        false,
-        false,
-    }
+) -> Argument {
+    make_argument<T>(name, ArgumentKind.positional, default<T>(), false, desc)
 }
 
 fn positional_default<T>(
     name:  const u8[:],
     value: T,
     desc:  const u8[:] = "",
-) -> Argument<T> {
-    argument_type<T>();
-    Argument<T> {
-        name,
-        desc,
-        ArgumentKind.positional,
-        value,
-        true,
-        false,
-    }
+) -> Argument {
+    make_argument<T>(name, ArgumentKind.positional, value, true, desc)
 }
 
 fn option<T>(
     name: const u8[:],
     desc: const u8[:] = "",
-) -> Argument<T> {
-    argument_type<T>();
-    Argument<T> {
-        name,
-        desc,
-        ArgumentKind.option,
-        default<T>(),
-        false,
-        false,
-    }
+) -> Argument {
+    make_argument<T>(name, ArgumentKind.option, default<T>(), false, desc)
 }
 
 fn option_default<T>(
     name:  const u8[:],
     value: T,
     desc:  const u8[:] = "",
-) -> Argument<T> {
-    argument_type<T>();
-    Argument<T> {
-        name,
-        desc,
-        ArgumentKind.option,
-        value,
-        true,
-        false,
-    }
+) -> Argument {
+    make_argument<T>(name, ArgumentKind.option, value, true, desc)
 }
 
 fn flag(
     name: const u8[:],
     desc: const u8[:] = "",
-) -> Argument<bool> {
-    Argument<bool> {
-        name,
-        desc,
-        ArgumentKind.flag,
-        false,
-        true,
-        false,
-    }
+) -> Argument {
+    make_argument<bool>(name, ArgumentKind.flag, false, true, desc)
 }
 
-/// Add a typed argument declaration to a `Command`
-fn argument<T>(command: Command&, argument: Argument<T>) -> Command& {
+/// Build a name-keyed argument schema, assigning declaration ordinals before
+/// the entries are inserted into the unordered dictionary.
+fn arguments(specs: Argument[:]) -> ArgumentSchema {
+    var dictionary_schema = dictionary<const u8[:], Argument> {};
+    dictionary_schema.reserve(specs.len);
+    for i in 0..specs.len {
+        let input = specs[i];
+        let name = persist_schema_text(input.name);
+        let desc = persist_schema_text(input.desc);
+        let text_value = persist_schema_text(input.text_value);
+        var spec = Argument {
+            name,
+            desc,
+            input.kind,
+            input.value_type,
+            text_value,
+            input.boolean_value,
+            input.integer_value,
+            input.has_default,
+            input.required,
+            input.provided,
+            i,
+        };
+        if dictionary_schema.contains(spec.name) { abort("argument names must be unique"); }
+        dictionary_schema.insert(spec.name, spec);
+    }
+    let slots = argument_schema_pool.alloc_slice(dictionary_schema.slots.len);
+    for i in 0..slots.len {
+        let slot = dictionary_schema.slots[i];
+        slots[i] = ArgumentSchemaSlot { slot.key, slot.val, slot.tag };
+    }
+    ArgumentSchema { dictionary_schema.count, slots }
+}
+
+fn insert_metadata(
+    command: Command&,
+    kind:    CommandMetadataKind,
+    name:    const u8[:],
+    desc:    const u8[:],
+    ordinal: i64,
+) {
+    var index = 0;
+    while index < command._metadata.len
+        && command._metadata[index].ordinal < ordinal {
+        index += 1;
+    }
+    let old_len = command._metadata.len;
+    command._metadata = command_metadata.realloc_slice(command._metadata, old_len + 1);
+    var i = old_len;
+    while i > index {
+        command._metadata[i] = command._metadata[i - 1];
+        i -= 1;
+    }
+    command._metadata[index] = CommandMetadata { kind, name, desc, ordinal };
+}
+
+/// Add a tagged argument declaration to a `Command`
+fn argument(command: Command&, argument: Argument) {
+    let name = persist_schema_text(argument.name);
+    let desc = persist_schema_text(argument.desc);
     if argument.kind == ArgumentKind.positional {
         let positional = Positional {
-            argument.name,
-            argument.desc,
-            argument_type<T>(),
-            !argument.has_default,
+            name,
+            desc,
+            argument.value_type,
+            argument.required,
+            argument.ordinal,
         };
         let k = command._positionals.len;
+        var index = 0;
+        while index < k && command._positionals[index].ordinal < argument.ordinal {
+            index += 1;
+        }
         command._positionals = positionals.realloc_slice(command._positionals, k + 1);
-        command._positionals[k] = positional;
-        let m = command._metadata.len;
-        command._metadata = command_metadata.realloc_slice(command._metadata, m + 1);
-        command._metadata[m] = CommandMetadata {
+        var i = k;
+        while i > index {
+            command._positionals[i] = command._positionals[i - 1];
+            i -= 1;
+        }
+        command._positionals[index] = positional;
+        insert_metadata(
+            command,
             CommandMetadataKind.positional,
-            argument.name,
-            argument.desc,
-        };
+            name,
+            desc,
+            argument.ordinal,
+        );
     } else {
         var option_kind = OptionKind.value;
         if argument.kind == ArgumentKind.flag { option_kind = OptionKind.flag; }
         let option = Option {
-            argument.name,
-            argument.desc,
+            name,
+            desc,
             option_kind,
-            argument_type<T>(),
-            !argument.has_default && argument.kind != ArgumentKind.flag,
+            argument.value_type,
+            argument.required,
         };
         let k = command._options.len;
         command._options = options.realloc_slice(command._options, k + 1);
         command._options[k] = option;
-        let m = command._metadata.len;
-        command._metadata = command_metadata.realloc_slice(command._metadata, m + 1);
-        command._metadata[m] = CommandMetadata {
+        insert_metadata(
+            command,
             CommandMetadataKind.option,
-            argument.name,
-            argument.desc,
-        };
+            name,
+            desc,
+            argument.ordinal,
+        );
     }
-    command
+}
+
+fn add_arguments<T>(command: Command&, value: T&) {
+    const for <PROP, ACCESSOR> in fields<T> {
+        const if PROP == "arguments" {
+            for slot in value.ACCESSOR.slots {
+                if slot.tag != 0 { argument(command, slot.val); }
+            }
+        }
+    }
 }
 
 /*********************** Namespace `gander` ***********************/

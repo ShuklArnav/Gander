@@ -1,42 +1,39 @@
 import gander from "..";
 
-struct ServeArgs {
-    input:   gander::Argument<const u8[:]> = gander::positional<const u8[:]>("input"),
-    count:   gander::Argument<i64>         = gander::positional_default<i64>("count", 1),
-    verbose: gander::Argument<bool>        = gander::flag("verbose", "Enable verbose output"),
-    port:    gander::Argument<i64>         = gander::option<i64>("port", "Port number"),
-    enabled: gander::Argument<bool>        = gander::option<bool>("enabled", "Enable the service"),
-    output:  gander::Argument<const u8[:]> =
-        gander::option_default<const u8[:]>("output", "result.txt", "Output path"),
-}
-
 enum CLI {
     serve {
         shortdesc: const u8[:] = "Serve a directory",
         desc:      const u8[:] = "",
-        arguments: ServeArgs   = ServeArgs { .. },
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::positional<const u8[:]>("input"),
+            gander::positional_default<i64>("count", 1),
+            gander::flag("verbose", "Enable verbose output"),
+            gander::option<i64>("port", "Port number"),
+            gander::option<bool>("enabled", "Enable the service"),
+            gander::option_default<const u8[:]>("output", "result.txt", "Output path"),
+        ]),
     },
 }
 
 fn exec(_: CLI) { print("root") }
-fn exec(_: CLI.serve, args: ServeArgs) {
+fn exec(_: CLI.serve, args: gander::ArgumentValues) {
     print(
         "serve: ",
-        args.verbose.provided,
+        gander::is_provided(args, "verbose"),
         " ",
-        args.verbose.value,
+        gander::get_boolean(args, "verbose"),
         " ",
-        args.port.value,
+        gander::get_integer(args, "port"),
         " ",
-        args.enabled.value,
+        gander::get_boolean(args, "enabled"),
         " ",
-        args.output.value,
+        gander::get_text(args, "output"),
         " ",
-        args.input.value,
+        gander::get_text(args, "input"),
         " ",
-        args.count.value,
+        gander::get_integer(args, "count"),
         " ",
-        args.count.provided,
+        gander::is_provided(args, "count"),
     )
 }
 
@@ -52,6 +49,57 @@ fn recording_parser(command: gander::Command&, _: u8[:][:]) -> bool {
     gander::record_option(serve, "port", "9091");
     gander::record_option(serve, "enabled", "false");
     gander::record_positional(serve, 0, "manual.txt");
+    true
+}
+
+fn record_required_arguments(serve: gander::Command&) {
+    gander::record_option(serve, "port", "8080");
+    gander::record_option(serve, "enabled", "true");
+    gander::record_positional(serve, 0, "input.txt");
+}
+
+fn unknown_option_parser(command: gander::Command&, _: u8[:][:]) -> bool {
+    let serve = command._commands[0];
+    assert(serve);
+    gander::record_command(serve);
+    record_required_arguments(serve);
+    gander::record_option(serve, "unknown", "value");
+    true
+}
+
+fn unknown_flag_parser(command: gander::Command&, _: u8[:][:]) -> bool {
+    let serve = command._commands[0];
+    assert(serve);
+    gander::record_command(serve);
+    record_required_arguments(serve);
+    gander::record_flag(serve, "unknown");
+    true
+}
+
+fn wrong_kind_parser(command: gander::Command&, _: u8[:][:]) -> bool {
+    let serve = command._commands[0];
+    assert(serve);
+    gander::record_command(serve);
+    record_required_arguments(serve);
+    gander::record_flag(serve, "port");
+    true
+}
+
+fn out_of_range_positional_parser(command: gander::Command&, _: u8[:][:]) -> bool {
+    let serve = command._commands[0];
+    assert(serve);
+    gander::record_command(serve);
+    record_required_arguments(serve);
+    gander::record_positional(serve, 2, "extra.txt");
+    true
+}
+
+fn unselected_command_parser(command: gander::Command&, _: u8[:][:]) -> bool {
+    let serve = command._commands[0];
+    assert(serve);
+    gander::record_command(serve);
+    record_required_arguments(serve);
+    gander::record_positional(command, 0, "root.txt");
     true
 }
 
@@ -87,6 +135,21 @@ fn main() {
     cli.run<CLI>(["tool", "serve"], recording_parser);
     gander::run<CLI>(cli, custom_parser);
 
+    cli.run<CLI>(["tool"], unknown_option_parser);
+    assert(gander::parse_error().len > 0);
+
+    cli.run<CLI>(["tool"], unknown_flag_parser);
+    assert(gander::parse_error().len > 0);
+
+    cli.run<CLI>(["tool"], wrong_kind_parser);
+    assert(gander::parse_error().len > 0);
+
+    cli.run<CLI>(["tool"], out_of_range_positional_parser);
+    assert(gander::parse_error().len > 0);
+
+    cli.run<CLI>(["tool"], unselected_command_parser);
+    assert(gander::parse_error().len > 0);
+
     assert(!gander::parse(cli, ["tool", "serve", "--unknown", "input.txt"]));
     assert(gander::parse_error().len > 0);
 
@@ -118,5 +181,6 @@ fn main() {
     cli.run<CLI>(["tool", "serve", "--unknown", "input.txt"]);
     cli.run<CLI>(["tool", "serve", "--help"]);
     // Expected output: successful callbacks above; invalid input shows an
-    // error and help without callbacks; --help also skips callbacks.
+    // error and help without callbacks; malformed custom records are rejected,
+    // and --help also skips callbacks.
 }

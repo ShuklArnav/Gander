@@ -1,93 +1,75 @@
 import gander from "../../..";
 
-struct ProjectListArgs {
-    owner: gander::Argument<const u8[:]> =
-        gander::option_default<const u8[:]>("owner", "", "Only show projects owned by this user"),
-    all: gander::Argument<bool> =
-        gander::flag("all", "Include archived projects"),
-}
-
-struct ProjectCreateArgs {
-    name: gander::Argument<const u8[:]> =
-        gander::positional<const u8[:]>("name", "Human-readable project name"),
-    owner: gander::Argument<const u8[:]> =
-        gander::option_default<const u8[:]>("owner", "", "Project owner"),
-    template: gander::Argument<const u8[:]> =
-        gander::option_default<const u8[:]>("template", "", "Name of a project template"),
-    private: gander::Argument<bool> =
-        gander::flag("private", "Mark the project as private"),
-}
-
-struct ProjectShowArgs {
-    project: gander::Argument<const u8[:]> =
-        gander::positional<const u8[:]>("project", "Project slug or identifier"),
-}
-
-struct ProjectArchiveArgs {
-    project: gander::Argument<const u8[:]> =
-        gander::positional<const u8[:]>("project", "Project slug or identifier"),
-    force: gander::Argument<bool> =
-        gander::flag("force", "Confirm the archive action"),
-}
-
 enum ProjectCommands {
     list {
         shortdesc: const u8[:]     = "List projects",
         desc:      const u8[:]     = "Show active projects, with optional owner and archived filters.",
-        arguments: ProjectListArgs = ProjectListArgs { .. },
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::option_default<const u8[:]>("owner", "", "Only show projects owned by this user"),
+            gander::flag("all", "Include archived projects"),
+        ]),
     },
     create {
         shortdesc: const u8[:]       = "Create a project",
         desc:      const u8[:]       = "Create a project record with an optional owner and visibility.",
-        arguments: ProjectCreateArgs = ProjectCreateArgs { .. },
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::positional<const u8[:]>("name", "Human-readable project name"),
+            gander::option_default<const u8[:]>("owner", "", "Project owner"),
+            gander::option_default<const u8[:]>("template", "", "Name of a project template"),
+            gander::flag("private", "Mark the project as private"),
+        ]),
     },
     show {
         shortdesc: const u8[:]     = "Show a project",
         desc:      const u8[:]     = "Display a project's summary and current status.",
-        arguments: ProjectShowArgs = ProjectShowArgs { .. },
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::positional<const u8[:]>("project", "Project slug or identifier"),
+        ]),
     },
     archive {
         shortdesc: const u8[:]        = "Archive a project",
         desc:      const u8[:]        = "Preview archiving a project; this sample does not change stored data.",
-        arguments: ProjectArchiveArgs = ProjectArchiveArgs { .. },
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::positional<const u8[:]>("project", "Project slug or identifier"),
+            gander::flag("force", "Confirm the archive action"),
+        ]),
     },
 }
 
-fn exec(_: ProjectCommands.list, args: ProjectListArgs) {
+fn exec(_: ProjectCommands.list, args: gander::ArgumentValues) {
     print(
         "List projects: owner=",
-        args.owner.value,
+        gander::get_text(args, "owner"),
         " include_archived=",
-        args.all.value,
+        gander::get_boolean(args, "all"),
     )
 }
 
-fn exec(_: ProjectCommands.create, args: ProjectCreateArgs) {
+fn exec(_: ProjectCommands.create, args: gander::ArgumentValues) {
     print(
         "Create project: name=",
-        args.name.value,
+        gander::get_text(args, "name"),
         " owner=",
-        args.owner.value,
+        gander::get_text(args, "owner"),
         " owner_provided=",
-        args.owner.provided,
+        gander::is_provided(args, "owner"),
         " template=",
-        args.template.value,
+        gander::get_text(args, "template"),
         " private=",
-        args.private.value,
+        gander::get_boolean(args, "private"),
         " positional_provided=",
-        args.name.provided,
+        gander::is_provided(args, "name"),
     )
 }
 
-fn exec(_: ProjectCommands.show, args: ProjectShowArgs) {
-    print("Show project: ", args.project.value)
+fn exec(_: ProjectCommands.show, args: gander::ArgumentValues) {
+    print("Show project: ", gander::get_text(args, "project"))
 }
-
-fn exec(_: ProjectCommands.archive, args: ProjectArchiveArgs) {
+fn exec(_: ProjectCommands.archive, args: gander::ArgumentValues) {
     print(
         "Preview archive: project=",
-        args.project.value,
+        gander::get_text(args, "project"),
         " confirmed=",
-        args.force.value,
+        gander::get_boolean(args, "force"),
     )
 }

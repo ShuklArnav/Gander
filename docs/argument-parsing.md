@@ -18,27 +18,30 @@ cli.run<CLI>([
 ]);
 ```
 
+`ArgumentSchema` is a fixed-size view over slots copied from a name-keyed
+dictionary. Resolved handler values are a name-keyed dictionary.
+
 ## Declaring arguments
 
-Put each command's arguments in a struct on its enum variant:
+Declare each command's arguments in its `arguments` field. `arguments` builds
+a name-keyed dictionary, then returns an `ArgumentSchema` view over its
+pooled slots:
 
 ```goose
-struct ServeArgs {
-    input: gander::Argument<const u8[:]> =
-        gander::positional<const u8[:]>("input"),
-    port: gander::Argument<i64> =
-        gander::option<i64>("port", "Listening port"),
-    verbose: gander::Argument<bool> = gander::flag("verbose"),
-}
-
 enum CLI {
     serve {
-        arguments: ServeArgs = ServeArgs { .. },
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::positional<const u8[:]>("input"),
+            gander::option<i64>("port", "Listening port"),
+            gander::flag("verbose"),
+        ]),
     },
 }
 
-fn exec(_: CLI.serve, args: ServeArgs) {
-    print(args.input.value, " ", args.port.value, " ", args.verbose.value);
+fn exec(_: CLI.serve, args: gander::ArgumentValues) {
+    print(gander::get_text(args, "input"), " ",
+        gander::get_integer(args, "port"), " ",
+        gander::get_boolean(args, "verbose"));
 }
 ```
 
@@ -49,11 +52,14 @@ Use `option<T>(name, desc?)` for a required value option and
 `flag(name, desc?)` declares a boolean flag that defaults to `false`.
 
 The supported value types are `const u8[:]`, `bool`, and `i64`. Boolean
-options accept `true` or `false`. Handlers receive the command's argument
-record as a second parameter and read converted values from
-`args.field.value`; `args.field.provided` indicates explicit presence. If a
-value option or positional has no default, it is required. Commands with no
-arguments use `gander::EmptyArguments`.
+options accept `true` or `false`. Handlers receive the command's resolved
+values as an `ArgumentValues` dictionary. Read converted values with
+`get_text(values, name)`, `get_boolean(values, name)`, or
+`get_integer(values, name)`; `is_provided(values, name)` indicates explicit
+presence, including when a value has a default. All accessors fail for an
+unknown name; typed value accessors also fail when the stored type does not
+match. If a value option or positional has no default, it is required.
+Commands with no arguments use `gander::arguments([])`.
 
 ## Parsing forms
 
@@ -63,7 +69,7 @@ arguments use `gander::EmptyArguments`.
 - `--` ends option parsing; remaining tokens are handled as positionals.
 - `-h` or `--help` displays help for the current command.
 
-Positionals are supplied in the order of their fields in the argument record.
+Positionals are supplied in the order they appear in the `arguments` list.
 A defaulted group positional can be omitted before a child command; a matching
 child command name takes precedence over remaining optional positionals.
 

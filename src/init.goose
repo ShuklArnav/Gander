@@ -17,7 +17,7 @@ import .parse;
 fn option<T>(
     name: const u8[:],
     desc: const u8[:] = "",
-) -> gander::Argument<T> {
+) -> gander::Argument {
     gander::option<T>(name, desc)
 }
 
@@ -25,21 +25,21 @@ fn option_default<T>(
     name:  const u8[:],
     value: T,
     desc:  const u8[:] = "",
-) -> gander::Argument<T> {
+) -> gander::Argument {
     gander::option_default<T>(name, value, desc)
 }
 
 fn flag(
     name: const u8[:],
     desc: const u8[:] = "",
-) -> gander::Argument<bool> {
+) -> gander::Argument {
     gander::flag(name, desc)
 }
 
 fn positional<T>(
     name: const u8[:],
     desc: const u8[:] = "",
-) -> gander::Argument<T> {
+) -> gander::Argument {
     gander::positional<T>(name, desc)
 }
 
@@ -47,6 +47,10 @@ fn positional_default<T>(
     name:  const u8[:],
     value: T,
     desc:  const u8[:] = "",
-) -> gander::Argument<T> {
+) -> gander::Argument {
     gander::positional_default<T>(name, value, desc)
+}
+
+fn arguments(specs: gander::Argument[:]) -> gander::ArgumentSchema {
+    gander::arguments(specs)
 }

@@ -1,87 +1,70 @@
 import gander from "../../..";
 
-struct TaskListArgs {
-    project: gander::Argument<const u8[:]> =
-        gander::option_default<const u8[:]>("project", "", "Only show tasks for this project"),
-    status: gander::Argument<const u8[:]> =
-        gander::option_default<const u8[:]>("status", "", "Filter by open, blocked, or completed"),
-    include_completed: gander::Argument<bool> =
-        gander::flag("include-completed", "Include completed tasks"),
-}
-
-struct TaskAddArgs {
-    title: gander::Argument<const u8[:]> =
-        gander::positional<const u8[:]>("title", "Task title"),
-    project: gander::Argument<const u8[:]> =
-        gander::option_default<const u8[:]>("project", "", "Project slug or identifier"),
-    priority: gander::Argument<const u8[:]> =
-        gander::option_default<const u8[:]>("priority", "", "Task priority"),
-    due: gander::Argument<const u8[:]> =
-        gander::option_default<const u8[:]>("due", "", "Due date, for example 2026-12-15"),
-    blocked: gander::Argument<bool> =
-        gander::flag("blocked", "Mark the task as blocked"),
-}
-
-struct TaskCompleteArgs {
-    task: gander::Argument<const u8[:]> =
-        gander::positional<const u8[:]>("task", "Task identifier"),
-    note: gander::Argument<const u8[:]> =
-        gander::option_default<const u8[:]>("note", "", "Short completion note"),
-    quiet: gander::Argument<bool> =
-        gander::flag("quiet", "Suppress notifications in a real implementation"),
-}
-
 enum TaskCommands {
     list {
         shortdesc: const u8[:]  = "List tasks",
         desc:      const u8[:]  = "Filter tasks by project and status.",
-        arguments: TaskListArgs = TaskListArgs { .. },
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::option_default<const u8[:]>("project", "", "Only show tasks for this project"),
+            gander::option_default<const u8[:]>("status", "", "Filter by open, blocked, or completed"),
+            gander::flag("include-completed", "Include completed tasks"),
+        ]),
     },
     add {
         shortdesc: const u8[:] = "Add a task",
         desc:      const u8[:] = "Add a task to a project with an optional priority and due date.",
-        arguments: TaskAddArgs = TaskAddArgs { .. },
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::positional<const u8[:]>("title", "Task title"),
+            gander::option_default<const u8[:]>("project", "", "Project slug or identifier"),
+            gander::option_default<const u8[:]>("priority", "", "Task priority"),
+            gander::option_default<const u8[:]>("due", "", "Due date, for example 2026-12-15"),
+            gander::flag("blocked", "Mark the task as blocked"),
+        ]),
     },
     complete {
         shortdesc: const u8[:]      = "Complete a task",
         desc:      const u8[:]      = "Preview completion of a task with an optional completion note.",
-        arguments: TaskCompleteArgs = TaskCompleteArgs { .. },
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::positional<const u8[:]>("task", "Task identifier"),
+            gander::option_default<const u8[:]>("note", "", "Short completion note"),
+            gander::flag("quiet", "Suppress notifications in a real implementation"),
+        ]),
     },
 }
 
-fn exec(_: TaskCommands.list, args: TaskListArgs) {
+fn exec(_: TaskCommands.list, args: gander::ArgumentValues) {
     print(
         "List tasks: project=",
-        args.project.value,
+        gander::get_text(args, "project"),
         " status=",
-        args.status.value,
+        gander::get_text(args, "status"),
         " include_completed=",
-        args.include_completed.value,
+        gander::get_boolean(args, "include-completed"),
     )
 }
 
-fn exec(_: TaskCommands.add, args: TaskAddArgs) {
+fn exec(_: TaskCommands.add, args: gander::ArgumentValues) {
     print(
         "Add task: title=",
-        args.title.value,
+        gander::get_text(args, "title"),
         " project=",
-        args.project.value,
+        gander::get_text(args, "project"),
         " priority=",
-        args.priority.value,
+        gander::get_text(args, "priority"),
         " due=",
-        args.due.value,
+        gander::get_text(args, "due"),
         " blocked=",
-        args.blocked.value,
+        gander::get_boolean(args, "blocked"),
     )
 }
 
-fn exec(_: TaskCommands.complete, args: TaskCompleteArgs) {
+fn exec(_: TaskCommands.complete, args: gander::ArgumentValues) {
     print(
         "Preview complete: task=",
-        args.task.value,
+        gander::get_text(args, "task"),
         " note=",
-        args.note.value,
+        gander::get_text(args, "note"),
         " quiet=",
-        args.quiet.value,
+        gander::get_boolean(args, "quiet"),
     )
 }

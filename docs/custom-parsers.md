@@ -24,6 +24,9 @@ overloads both support explicit argument lists:
 cli.run<CLI>(["tool", "serve", "--port=8080", "public"], custom_parser);
 ```
 
+`ArgumentSchema` is a fixed-size view over name-keyed slots; `ArgumentValues`
+remains the name-keyed dictionary passed to handlers.
+
 ## Parser state
 
 Custom parsers can use the public state helpers to record raw input. Typed
@@ -39,13 +42,28 @@ conversion and required-argument validation still run before any handler:
 On successful parsing without a help request, Gander invokes the root callback
 once, followed by callbacks for commands recorded with `record_command`, in
 root-to-leaf order. Each command handler receives its declared arguments
-record, for example `fn exec(_: CLI.serve, args: ServeArgs)`. Record a selected
-group command even if no child is selected; its callback still runs.
+as an `ArgumentValues` dictionary keyed by argument name:
+
+```goose
+fn exec(_: CLI.serve, values: gander::ArgumentValues) {
+    print(gander::get_text(values, "directory"));
+    if gander::is_provided(values, "directory") {
+        print(" was supplied");
+    }
+}
+```
+
+Use `get_text`, `get_boolean`, or `get_integer` to read a converted value, and
+`is_provided` to check whether it was explicitly supplied. All accessors fail
+for unknown names; typed value accessors also fail on type mismatches. Record
+a selected group command even if no child is selected; its callback still runs.
 
 If a custom parser returns `false` and does not set an error, Gander reports
 `Argument parsing failed`.
 
-The raw parser helpers do not bypass the command's schema: required values
-must be recorded, and values are converted to their declared types before
-dispatch. Use `gander::parse(command, args)` when a custom parser only needs to
-wrap or adjust the default parser.
+The raw parser helpers do not bypass the command's schema: recorded options
+and flags must be declared with the matching kind, recorded positionals must
+be within the declared range, and each argument record must belong to a
+selected command. Required values must be recorded, and values are converted
+to their declared types before dispatch. Use `gander::parse(command, args)`
+when a custom parser only needs to wrap or adjust the default parser.

@@ -6,14 +6,14 @@ enum CLI {
     project {
         shortdesc: const u8[:] = "Manage projects",
         desc:      const u8[:] = "Create, inspect, list, and archive project records.",
+        arguments: gander::ArgumentSchema = gander::arguments([]),
         commands:  ProjectCommands,
-        arguments: gander::EmptyArguments = gander::EmptyArguments {},
     },
     task {
         shortdesc: const u8[:] = "Manage project tasks",
         desc:      const u8[:] = "Create, filter, and complete project tasks.",
+        arguments: gander::ArgumentSchema = gander::arguments([]),
         commands:  TaskCommands,
-        arguments: gander::EmptyArguments = gander::EmptyArguments {},
     },
 }
 
@@ -21,8 +21,8 @@ fn exec(_: CLI) {
     print("Gander project and task manager (demo; no files or network are changed)")
 }
 
-fn exec(_: CLI.project, _args: gander::EmptyArguments) { print("Project workspace") }
-fn exec(_: CLI.task, _args: gander::EmptyArguments) { print("Task workspace") }
+fn exec(_: CLI.project, _args: gander::ArgumentValues) { print("Project workspace") }
+fn exec(_: CLI.task, _args: gander::ArgumentValues) { print("Task workspace") }
 
 fn main() {
     let cli .= gander::CLI<CLI>(

@@ -1,27 +1,20 @@
 import gander from "..";
 
-struct Command1Args {
-    some:  gander::Argument<i64>         = gander::option<i64>("some"),
-    scope: gander::Argument<const u8[:]> =
-        gander::positional_default<const u8[:]>("scope", "default"),
-}
-
-struct Subcommand1Args {
-    input: gander::Argument<const u8[:]> = gander::positional<const u8[:]>("Some"),
-}
-
 enum CLI {
     command1 {
         shortdesc: const u8[:] = "",
         desc:      const u8[:] = "",
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::option<i64>("some"),
+            gander::positional_default<const u8[:]>("scope", "default"),
+        ]),
         commands:  Command1,
-        arguments: Command1Args = Command1Args { .. },
     },
     command2 {
         shortdesc: const u8[:] = "",
         desc:      const u8[:] = "",
+        arguments: gander::ArgumentSchema = gander::arguments([]),
         commands:  Command2,
-        arguments: gander::EmptyArguments = gander::EmptyArguments {},
     },
 }
 
@@ -29,12 +22,12 @@ enum Command1 {
     subcommand1 {
         shortdesc: const u8[:]     = "",
         desc:      const u8[:]     = "",
-        arguments: Subcommand1Args = Subcommand1Args { .. },
+        arguments: gander::ArgumentSchema = gander::arguments([
+            gander::positional<const u8[:]>("Some"),
+        ]),
     },
     subcommand2 {
-        shortdesc: const u8[:]            = "",
-        desc:      const u8[:]            = "",
-        arguments: gander::EmptyArguments = gander::EmptyArguments {},
+        arguments: gander::ArgumentSchema = gander::arguments([]),
     },
 }
 
@@ -42,33 +35,33 @@ enum Command2 {
     subcommand1 {
         shortdesc: const u8[:]            = "",
         desc:      const u8[:]            = "",
-        arguments: gander::EmptyArguments = gander::EmptyArguments {},
+        arguments: gander::ArgumentSchema = gander::arguments([]),
     },
     subcommand2 {
         shortdesc: const u8[:]            = "",
         desc:      const u8[:]            = "",
-        arguments: gander::EmptyArguments = gander::EmptyArguments {},
+        arguments: gander::ArgumentSchema = gander::arguments([]),
     },
 }
 
 fn exec(_: CLI) { print("Running `goose`") }
-fn exec(_: CLI.command1, args: Command1Args) {
+fn exec(_: CLI.command1, args: gander::ArgumentValues) {
     print(
         "Running `goose command1` with --some=",
-        args.some.value,
+        gander::get_integer(args, "some"),
         " scope=",
-        args.scope.value,
+        gander::get_text(args, "scope"),
     )
 }
-fn exec(_: Command1.subcommand1, args: Subcommand1Args) {
-    print("Running `goose command1 subcommand1` with ", args.input.value)
+fn exec(_: Command1.subcommand1, args: gander::ArgumentValues) {
+    print("Running `goose command1 subcommand1` with ", gander::get_text(args, "Some"))
 }
-fn exec(_: Command1.subcommand2, _args: gander::EmptyArguments) {
+fn exec(_: Command1.subcommand2, _args: gander::ArgumentValues) {
     print("Running `goose command1 subcommand2`")
 }
-fn exec(_: Command2.subcommand1, _args: gander::EmptyArguments) {}
-fn exec(_: Command2.subcommand2, _args: gander::EmptyArguments) {}
-fn exec(_: CLI.command2, _args: gander::EmptyArguments) {}
+fn exec(_: Command2.subcommand1, _args: gander::ArgumentValues) {}
+fn exec(_: Command2.subcommand2, _args: gander::ArgumentValues) {}
+fn exec(_: CLI.command2, _args: gander::ArgumentValues) {}
 
 fn main() {
     let cli .= gander::CLI<CLI>("goose", "The Goose runtime");
