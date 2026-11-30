@@ -1,10 +1,3 @@
-/***********/
-/* Imports */
-/***********/
-
-import slice_pool;
-import slot_pool;
-
 /*********************** Namespace `gander` ***********************/
 
 namespace gander;
@@ -17,11 +10,13 @@ namespace gander;
 
 /// Internal representation of commands
 struct Command {
-    name:      const u8[:],
-    shortdesc: const u8[:],
-    desc:      const u8[:],
-    _commands: CommandLink[:],
-    _options:  Option[:],
+    name:         const u8[:],
+    shortdesc:    const u8[:],
+    desc:         const u8[:],
+    _commands:    CommandLink[:],
+    _positionals: Positional[:],
+    _options:     Option[:],
+    _metadata:    CommandMetadata[:],
 }
 
 /// Reference to elements in `commandpool`
@@ -30,8 +25,8 @@ type CommandLink = Command&<u32 in commandpool.items>?;
 var commandpool = slot_pool<Command> {};
 /// A pool where all `Command`s live
 var commands = slice_pool<CommandLink> {};
-/// The root `Command`
-var cli: Command?;
+/// A pool where all command metadata lives in declaration order
+var command_metadata = slice_pool<CommandMetadata> {};
 
 /// Create a new `Command`
 fn make(
@@ -40,11 +35,13 @@ fn make(
     desc:      const u8[:],
 ) -> Command& {
     commandpool.alloc_ref(Command {
-        name:      name,
-        shortdesc: shortdesc,
-        desc:      desc,
-        _commands: commands.alloc_slice(0),
-        _options:  options.alloc_slice(0),
+        name:         name,
+        shortdesc:    shortdesc,
+        desc:         desc,
+        _commands:    commands.alloc_slice(0),
+        _positionals: positionals.alloc_slice(0),
+        _options:     options.alloc_slice(0),
+        _metadata:    command_metadata.alloc_slice(0),
     })
 }
 
@@ -57,8 +54,7 @@ fn CLI(
     name: const u8[:],
     desc: const u8[:] = "",
 ) -> Command& {
-    cli .= make(name, "", desc);
-    cli
+    make(name, "", desc)
 }
 
 /// Create the root `Command` from an enum type
@@ -95,15 +91,11 @@ recursive fn command<T>(com: Command&) -> Command& {
 
         let shortdesc: const u8[:];
         let desc:      const u8[:];
-        let options:   const Option[:];
-
         const for <PROP, _> in fields<COMMAND> {
             const if PROP == "shortdesc" {
                 shortdesc = command.shortdesc;
             } else const if PROP == "desc" {
                 desc = command.desc;
-            } else const if PROP == "options" {
-                options .= command.options;
             }
         }
 
@@ -111,94 +103,15 @@ recursive fn command<T>(com: Command&) -> Command& {
         const for <PROP, _, TYPE> in fields<COMMAND> {
             const if PROP == "commands" {
                 comm.command<TYPE>();
-            } const if PROP == "options" {
-                for o in options {
-                    comm.option(o.name, o.desc);
+            } const if PROP == "arguments" {
+                const for <ARG_NAME, ARG_ACCESSOR> in fields<TYPE> {
+                    comm.argument(command.arguments.ARG_ACCESSOR);
                 }
             }
         }
     }
 
     com
-}
-
-/***********/
-/* Running */
-/***********/
-
-/// Find the sub-command named `name` below `command`
-fn find(command: Command&, name: const u8[:]) -> Command? {
-    for c in command._commands {
-        assert(c);
-        if c.name == name { return c; }
-    }
-    null
-}
-
-/// A value of the root enum type, for its `exec`
-fn root<T>() -> T {
-    const for <NAME, VARIANT> in variants<T> {
-        return VARIANT { .. };
-    }
-    abort("cannot run an enum without variants");
-}
-
-/// Dispatch the arguments below a command of type `T`
-recursive fn dispatch<T>(
-    command: Command&,
-    args:    const (const u8[:])[:],
-    next:    i64,
-) -> bool {
-    const for <NAME, VARIANT> in variants<T> {
-        if command.name == NAME {
-            if next < args.len {
-                if args[next] == "--help" || args[next] == "-h" {
-                    print(command);
-                    return true;
-                }
-            }
-            exec(VARIANT { .. });
-            if next < args.len {
-                const for <PROP, _, TYPE> in fields<VARIANT> {
-                    const if PROP == "commands" {
-                        if dispatchCommand<TYPE>(command, args[next], args, next + 1) {
-                            return true;
-                        }
-                    }
-                }
-            }
-            return true;
-        }
-    }
-    false
-}
-
-/// Find the sub-command named `name` and dispatch below it
-recursive fn dispatchCommand<T>(
-    command: Command&,
-    name:    const u8[:],
-    args:    const (const u8[:])[:],
-    next:    i64,
-) -> bool {
-    let child = find(command, name);
-    guard child else { return false; }
-    dispatch<T>(child, args, next)
-}
-
-/// Run `command` with `args`
-fn run<T>(command: Command&, args: const (const u8[:])[:]) {
-    if args.len >= 2 && (args[1] == "--help" || args[1] == "-h") {
-        print(command);
-        return;
-    }
-    exec(root<T>());
-    guard args.len >= 2 else { return; }
-    let child = find(command, args[1]);
-    guard child else {
-        print(command);
-        return;
-    }
-    dispatch<T>(child, args, 2);
 }
 
 /***************************/
@@ -214,9 +127,15 @@ recursive fn list(command: gander::Command, depth: i64, out: u8[>..]&) {
         assert(i);
         list(i, depth + 1, out);
     }
-    for o in command._options {
+    for metadata in command._metadata {
         for i in depth + 1 { format(out, "    "); }
-        format(out, "--", o.name, "    ", o.desc, "\n");
+        if metadata.kind == CommandMetadataKind.positional {
+            let name: u8[>..] = metadata.name;
+            name.to_upper();
+            format(out, name, "    ", metadata.desc, "\n");
+        } else {
+            format(out, "--", metadata.name, "    ", metadata.desc, "\n");
+        }
     }
 }
 
@@ -230,29 +149,196 @@ fn format(out: u8[>..]&, command: gander::Command) {
 
 /***************************** The `Commmand` Interface *****************************/
 
-/*************************** The `Option` Interface ***************************/
+/*************************** The `Positional` Interface ***************************/
 
-/// Internal representation of options and flags
+enum CommandMetadataKind {
+    option,
+    positional,
+}
+
+/// Metadata in declaration order for help output
+struct CommandMetadata {
+    kind: CommandMetadataKind,
+    name: const u8[:],
+    desc: const u8[:],
+}
+
+enum ArgumentKind {
+    positional,
+    option,
+    flag,
+}
+
+enum ArgumentType {
+    text,
+    boolean,
+    integer,
+}
+
+enum OptionKind {
+    flag,
+    value,
+}
+
+/// Typed command argument declaration and its value passed to `exec`
+struct Argument<T> {
+    const name: u8[:],
+    const desc: u8[:],
+    kind:        ArgumentKind,
+    value:       T,
+    has_default: bool,
+    provided:    bool,
+}
+
+struct EmptyArguments {}
+
+fn argument_type<T>() -> ArgumentType {
+    const if same<T, const u8[:]> { return ArgumentType.text; }
+    else const if same<T, bool> { return ArgumentType.boolean; }
+    else const if same<T, i64> { return ArgumentType.integer; }
+    else { abort("argument values support const u8[:], bool, and i64"); }
+}
+
+/// Metadata used by the parser for positional arguments
+struct Positional {
+    const name: u8[:],
+    const desc: u8[:],
+    value_type: ArgumentType,
+    required:   bool,
+}
+
+/// A pool where all positional metadata lives
+var positionals = slice_pool<Positional> {};
+
+/// Metadata used by the parser for options and flags
 struct Option {
     const name: u8[:],
     const desc: u8[:],
+    kind:       OptionKind,
+    value_type: ArgumentType,
+    required:   bool,
 }
 
-/// A pool where all `Option`s live
+/// A pool where all option metadata lives
 var options = slice_pool<Option> {};
 
-/// Add a new Option to a Command
-fn option(
-    command: Command&,
-    name:    const u8[:],
-    desc:    const u8[:] = "",
-) -> Command& {
-    let k = command._options.len;
-    command._options = options.realloc_slice(command._options, k + 1);
-    command._options[k] = Option { name, desc };
-    command
+fn positional<T>(
+    name: const u8[:],
+    desc: const u8[:] = "",
+) -> Argument<T> {
+    argument_type<T>();
+    Argument<T> {
+        name,
+        desc,
+        ArgumentKind.positional,
+        default<T>(),
+        false,
+        false,
+    }
 }
 
-/*************************** The `Option` Interface ***************************/
+fn positional_default<T>(
+    name:  const u8[:],
+    value: T,
+    desc:  const u8[:] = "",
+) -> Argument<T> {
+    argument_type<T>();
+    Argument<T> {
+        name,
+        desc,
+        ArgumentKind.positional,
+        value,
+        true,
+        false,
+    }
+}
+
+fn option<T>(
+    name: const u8[:],
+    desc: const u8[:] = "",
+) -> Argument<T> {
+    argument_type<T>();
+    Argument<T> {
+        name,
+        desc,
+        ArgumentKind.option,
+        default<T>(),
+        false,
+        false,
+    }
+}
+
+fn option_default<T>(
+    name:  const u8[:],
+    value: T,
+    desc:  const u8[:] = "",
+) -> Argument<T> {
+    argument_type<T>();
+    Argument<T> {
+        name,
+        desc,
+        ArgumentKind.option,
+        value,
+        true,
+        false,
+    }
+}
+
+fn flag(
+    name: const u8[:],
+    desc: const u8[:] = "",
+) -> Argument<bool> {
+    Argument<bool> {
+        name,
+        desc,
+        ArgumentKind.flag,
+        false,
+        true,
+        false,
+    }
+}
+
+/// Add a typed argument declaration to a `Command`
+fn argument<T>(command: Command&, argument: Argument<T>) -> Command& {
+    if argument.kind == ArgumentKind.positional {
+        let positional = Positional {
+            argument.name,
+            argument.desc,
+            argument_type<T>(),
+            !argument.has_default,
+        };
+        let k = command._positionals.len;
+        command._positionals = positionals.realloc_slice(command._positionals, k + 1);
+        command._positionals[k] = positional;
+        let m = command._metadata.len;
+        command._metadata = command_metadata.realloc_slice(command._metadata, m + 1);
+        command._metadata[m] = CommandMetadata {
+            CommandMetadataKind.positional,
+            argument.name,
+            argument.desc,
+        };
+    } else {
+        var option_kind = OptionKind.value;
+        if argument.kind == ArgumentKind.flag { option_kind = OptionKind.flag; }
+        let option = Option {
+            argument.name,
+            argument.desc,
+            option_kind,
+            argument_type<T>(),
+            !argument.has_default && argument.kind != ArgumentKind.flag,
+        };
+        let k = command._options.len;
+        command._options = options.realloc_slice(command._options, k + 1);
+        command._options[k] = option;
+        let m = command._metadata.len;
+        command._metadata = command_metadata.realloc_slice(command._metadata, m + 1);
+        command._metadata[m] = CommandMetadata {
+            CommandMetadataKind.option,
+            argument.name,
+            argument.desc,
+        };
+    }
+    command
+}
 
 /*********************** Namespace `gander` ***********************/
