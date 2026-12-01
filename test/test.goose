@@ -6,13 +6,13 @@ enum CLI {
         desc:      const u8[:] = "",
         arguments: gander::ArgumentSchema = gander::arguments([
             gander::option<i64>("some"),
-            gander::positional_default<const u8[:]>("scope", "default"),
+            gander::positional<const u8[:]>("scope", "default", ""),
         ]),
-        commands:  Command1,
+        commands: Command1,
     },
     command2 {
-        shortdesc: const u8[:] = "",
-        desc:      const u8[:] = "",
+        shortdesc: const u8[:]            = "",
+        desc:      const u8[:]            = "",
         arguments: gander::ArgumentSchema = gander::arguments([]),
         commands:  Command2,
     },
@@ -20,8 +20,8 @@ enum CLI {
 
 enum Command1 {
     subcommand1 {
-        shortdesc: const u8[:]     = "",
-        desc:      const u8[:]     = "",
+        shortdesc: const u8[:] = "",
+        desc:      const u8[:] = "",
         arguments: gander::ArgumentSchema = gander::arguments([
             gander::positional<const u8[:]>("Some"),
         ]),
@@ -44,7 +44,7 @@ enum Command2 {
     },
 }
 
-fn exec(_: CLI) { print("Running `goose`") }
+fn exec(args) { print("Running `goose`") }
 fn exec(_: CLI.command1, args: gander::ArgumentValues) {
     print(
         "Running `goose command1` with --some=",

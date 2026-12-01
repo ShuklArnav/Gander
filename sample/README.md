@@ -8,27 +8,30 @@ read or modify files, make network calls, or change persistent state.
 
 ```text
 sample/
-  main.goose              Root CLI enum, imports, and sample invocations
-  commands/
-    projects.goose        Project command enum and callbacks
-    tasks.goose           Task command enum and callbacks
+  main.goose              Root file: package imports and sample invocations
+  src/
+    init.goose            Root CLI enum and root exec callback
+    commands/
+      projects.goose      Project command enum and callbacks
+      tasks.goose         Task command enum and callbacks
 ```
 
-The root `CLI` enum in `main.goose` imports and composes `ProjectCommands` and
-`TaskCommands` from separate modules. Those modules define their own command
+The root `CLI` enum in `src/init.goose` imports and composes `ProjectCommands`
+and `TaskCommands` from separate modules. Those modules define their own command
 variants and typed `exec` overloads, showing how a larger CLI can keep command
 groups in different files and directories.
 
 ## Gander features shown
 
 - Enum-based root and nested command construction with `gander::CLI<T>`.
-- Root-to-leaf typed `exec` callback dispatch.
+- A root `fn exec(args)` callback that always runs, plus typed command callbacks.
 - Flag and value options, including both `--name value` and `--name=value`.
 - Required positional arguments with names and help descriptions.
-- Callback accessors: `has_option`, `flag`, `option_value`, `positional`, and
-  `positional_count`.
+- Callback accessors: `get_text`, `get_boolean`, `get_integer`, and
+  `is_provided`.
 - Explicit argument lists for repeatable invocations.
-- Built-in help and parse-error output, without callback dispatch on either.
+- Built-in help and parse-error output; command callbacks are skipped, but the
+  root callback still runs.
 
 The sample runs `project create` and `task add`, then requests help and
 intentionally omits the required project name to demonstrate a parse failure.

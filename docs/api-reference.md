@@ -7,8 +7,8 @@
 Creates the root command and builds its nested command tree by reflecting over
 enum variant fields. Every command variant must declare an `arguments` field
 of type `ArgumentSchema`; use `arguments([])` when it takes no arguments.
-`ArgumentSchema` is a fixed-size view over name-keyed slots; handler values
-are separate `ArgumentValues` dictionaries.
+`ArgumentSchema` is a fixed-size view over declaration-order argument
+declarations; handler values are separate `ArgumentValues` dictionaries.
 
 ```goose
 let cli .= gander::CLI<CLI>("my-tool", "Example CLI");
@@ -21,16 +21,15 @@ Adds a subcommand to an existing command.
 ## Command metadata
 
 Each command's `arguments` field is an `ArgumentSchema`: a fixed-size view
-over pooled slots copied from a name-keyed dictionary. Use `arguments` to
-build one from declaration helpers; declaration order also sets positional
-order:
+over a declaration-order argument list. Use `arguments` to build one from
+declaration helpers; declaration order also sets positional order:
 
 ```goose
 enum CLI {
     serve {
         arguments: gander::ArgumentSchema = gander::arguments([
             gander::positional<const u8[:]>("input"),
-            gander::option_default<i64>("port", 8080),
+            gander::option<i64>("port", 8080),
             gander::flag("verbose"),
         ]),
     },
@@ -49,33 +48,34 @@ fn exec(_: CLI.serve, args: gander::ArgumentValues) {
 ```
 
 `Argument` is the uniform tagged declaration record returned by the helpers.
-`ArgumentSchema` contains a `count` and a `slots` view of
-`ArgumentSchemaSlot` entries. It is not itself a dictionary and does not
-provide dictionary mutators. `ArgumentValues` is the name-keyed
-`dictionary<const u8[:], Argument>` passed to handlers.
+`ArgumentSchema` contains a `count` and an `items` view of `Argument`
+declarations. It is not itself a dictionary and does not provide dictionary
+mutators. `ArgumentValues` is the name-keyed
+`dictionary<const u8[:], ArgumentValue>` passed to handlers.
 
 ### `arguments(specs)`
 
-Builds an `ArgumentSchema` from an array of `Argument` declarations. It first
-inserts declarations into a name-keyed dictionary, rejects duplicate names,
-then copies the dictionary hash slots into pooled storage and returns a
+Builds an `ArgumentSchema` from an array of `Argument` declarations. It rejects
+duplicate names, copies the declarations into pooled storage, and returns a
 fixed-size view. Positional arguments retain their declaration order.
 
 ### `positional<T>(name, desc?)`
 
 Creates a required positional argument of type `T`.
 
-### `positional_default<T>(name, default, desc?)`
+### `positional<T>(name, value, desc?)`
 
-Creates a positional argument whose value defaults when omitted.
+Creates a positional argument whose value defaults when omitted. A text default
+uses this three-argument form so it is not read as a description.
 
 ### `option<T>(name, desc?)`
 
 Creates a required value option of type `T`.
 
-### `option_default<T>(name, default, desc?)`
+### `option<T>(name, value, desc?)`
 
-Creates a value option with a default.
+Creates a value option with a default. A text default uses this three-argument
+form so it is not read as a description.
 
 ### `flag(name, desc?)`
 
@@ -97,6 +97,10 @@ when the stored value does not match the requested type. Commands without
 arguments use `gander::arguments([])` to create an empty schema.
 
 ## Running and parsing
+
+The root `fn exec(args)` callback runs on every invocation, before parsing, so
+it also runs for `--help` and parse failures. It takes a generic argument and
+no command value.
 
 ### `run<T>(command)`
 
@@ -122,4 +126,4 @@ Returns the current parse error text.
 
 The old zero-argument command-handler and callback accessor API has been
 removed. Handlers receive an `ArgumentValues` dictionary instead.
-The root callback keeps the form `fn exec(_: CLI)`.
+The root callback has the form `fn exec(args)`.

@@ -15,17 +15,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
 
 ## Requirements
 
-Gander uses compile-time reflection features from a separate Goose compiler
-build rather than the mainstream compiler branch. In particular, this build
-supports two or three bindings for `fields<T>`:
+Gander targets the upstream Goose compiler. It uses only the two-binding
+`fields<T>` expansion form:
 
 ```goose
 const for <NAME, ACCESSOR> in fields<MyStruct> {}
-const for <NAME, ACCESSOR, TYPE> in fields<MyStruct> {}
 ```
 
-The third binding is the field's expression type (read-type in this release).
-It also works for enum variant fields.
+The accessor binding can be used in member position, and `const if` selects
+known fields. Nested enum types are recovered from a field value by type
+inference, so no third read-type binding is needed.
 
 ## Quick start
 
@@ -41,13 +40,13 @@ enum CLI {
         shortdesc: const u8[:] = "Print a greeting",
         desc:      const u8[:] = "",
         arguments: gander::ArgumentSchema = gander::arguments([
-            gander::positional_default<const u8[:]>("name", "world"),
+            gander::positional<const u8[:]>("name", "world", ""),
             gander::flag("loud"),
         ]),
     },
 }
 
-fn exec(_: CLI) {}
+fn exec(args) {}
 fn exec(_: CLI.hello, args: gander::ArgumentValues) {
     print("Hello ", gander::get_text(args, "name"), "!");
     if gander::get_boolean(args, "loud") {
@@ -61,8 +60,8 @@ fn main() {
 }
 ```
 
-`ArgumentSchema` is a fixed-size view over name-keyed slots. `ArgumentValues`
-is the dictionary passed to handlers.
+`ArgumentSchema` is a fixed-size view over declaration-order argument
+declarations. `ArgumentValues` is the dictionary passed to handlers.
 
 `run<T>(command)` uses Gander's default parser, which reads the process
 arguments; `run<T>(command, args)` accepts an explicit argument list. To
@@ -86,9 +85,10 @@ values before calling handlers. Use `request_help(command)` to display help
 without dispatching callbacks.
 
 After parsing and typed conversion succeed without a help request, Gander calls
-the root `fn exec(_: CLI)` overload exactly once, then calls the overload for
-each selected command in root-to-leaf order. Command callbacks receive the
-variant's `ArgumentValues` dictionary:
+the overload for each selected command in root-to-leaf order. The root
+`fn exec(args)` overload runs first on every invocation, before parsing, so it
+also runs when parsing fails or help is requested. Command callbacks receive
+the variant's `ArgumentValues` dictionary:
 
 ```goose
 fn exec(_: CLI.hello, args: gander::ArgumentValues) {
@@ -98,16 +98,16 @@ fn exec(_: CLI.hello, args: gander::ArgumentValues) {
 
 A selected group command is called even when no child command is selected.
 Parse errors, conversion failures, and help requests display output and skip
-all callbacks.
+the command callbacks.
 
 ## Breaking API change
 
-Argument declarations now produce an `ArgumentSchema` view over name-keyed
-slots; command handlers receive resolved values as a name-keyed
-`ArgumentValues` dictionary. Replace per-command `*Args` structs and
+Argument declarations now produce an `ArgumentSchema` view over a flat,
+declaration-order argument list; command handlers receive resolved values as a
+name-keyed `ArgumentValues` dictionary. Replace per-command `*Args` structs and
 `fn exec(_: CLI.variant, args: SomeArgs)` parameters with
-`fn exec(_: CLI.variant, args: gander::ArgumentValues)`; root callbacks remain
-`fn exec(_: CLI)`. Read values with `get_text`, `get_boolean`, and
+`fn exec(_: CLI.variant, args: gander::ArgumentValues)`; root callbacks are
+`fn exec(args)`. Read values with `get_text`, `get_boolean`, and
 `get_integer`, and check whether an argument was explicitly supplied with
 `is_provided`. All accessors fail for unknown names; typed value accessors
 also fail when the stored value has the wrong type. Define `arguments` for
@@ -138,7 +138,7 @@ enum ServerCommands {
         desc:      const u8[:] = "",
         arguments: gander::ArgumentSchema = gander::arguments([
             gander::positional<const u8[:]>("config"),
-            gander::option_default<i64>("port", 8080, "Listen on this port"),
+            gander::option<i64>("port", 8080, "Listen on this port"),
         ]),
     },
     stop {
@@ -148,7 +148,7 @@ enum ServerCommands {
     },
 }
 
-fn exec(_: CLI) {}
+fn exec(args) {}
 fn exec(_: CLI.serve, _args: gander::ArgumentValues) {}
 fn exec(_: ServerCommands.start, args: gander::ArgumentValues) {
     print("Serving ", gander::get_text(args, "config"), " on ",
@@ -162,14 +162,15 @@ fn exec(_: ServerCommands.stop, _args: gander::ArgumentValues) {}
 - `arguments` is an `ArgumentSchema` built from named argument declarations.
 - Variant names become command names without additional conversion.
 
-`ArgumentSchema` is a fixed-size view over the key/value slots of a name-keyed
-dictionary; `arguments([ ... ])` builds the dictionary and freezes its slots
-in pooled storage. It exposes `count` and `slots`, not dictionary mutators.
-`ArgumentValues` is the handler's name-keyed dictionary. Positional
-declarations retain their order. Use `positional<T>(name, desc?)` and
-`option<T>(name, desc?)` for required values.
-`positional_default<T>(name, default, desc?)` and
-`option_default<T>(name, default, desc?)` declare values with defaults.
+`ArgumentSchema` is a fixed-size view over a declaration-order argument list;
+`arguments([ ... ])` validates duplicate names, copies the declarations into
+pooled storage, and exposes `count` and `items`. `ArgumentValues` is the
+handler's name-keyed dictionary. Positional declarations retain their order. Use
+`positional<T>(name, desc?)` and `option<T>(name, desc?)` for required values,
+and the `positional<T>(name, value, desc?)` and `option<T>(name, value, desc?)`
+overloads for values with defaults. A text default uses the three-argument form
+so it is not read as a description:
+`positional<const u8[:]>("name", "world", "")`.
 `flag(name, desc?)` declares a boolean flag that defaults to `false`.
 Supported value types are `const u8[:]`, `bool` (`true` or `false`), and
 `i64`. Handlers read values with `get_text(args, name)`,
@@ -185,11 +186,11 @@ print help. Positionals are ordered as declared in the `arguments` list.
 The default parser rejects unknown options, invalid typed values, missing
 required arguments, and extra positionals. A defaulted group positional can
 be omitted before a child command; a matching child command name takes
-precedence over remaining optional positionals. Help requests and parse
-failures skip all callbacks. After successful parsing without a help request,
-the root callback runs once, followed by callbacks for selected commands in
-root-to-leaf order; a selected group callback still runs when no child is
-selected. `parse_error` provides parse-error information.
+precedence over remaining optional positionals. The root `fn exec(args)`
+callback runs on every invocation, before parsing, so it also runs for help and
+parse failures. After successful parsing without a help request, Gander calls
+each selected command in root-to-leaf order; a selected group callback still
+runs when no child is selected. `parse_error` provides parse-error information.
 
 ## Running the example
 
@@ -223,18 +224,22 @@ goose test/test.goose
 ## Project layout
 
 ```text
-gander.goose       Public package entry point
-src/init.goose     Namespace bootstrap and public reexports
-src/cli.goose      Command construction and dispatch implementation
-src/parse.goose    Argument parsing, validation, and dispatch
-test/test.goose    Focused integration example
-test/parse.goose   Parser and validation integration example
+gander.goose        Public package entry point
+src/init.goose      Namespace bootstrap and public reexports
+src/model.goose     Core types, pools, and command links
+src/arguments.goose Argument declarations, schemas, and value accessors
+src/commands.goose  Command-tree construction from enum reflection
+src/parser.goose    Parse state, default parser, and validation
+src/help.goose      Help formatting
+src/run.goose       Argument resolution, dispatch, and run overloads
+test/test.goose     Focused integration example
+test/parse.goose    Parser and validation integration example
 ```
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Changes to `src/cli.goose` should be
-typechecked and executed against `test/test.goose`.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Changes to command construction,
+parsing, or dispatch should be typechecked and executed against both examples.
 
 ## License
 

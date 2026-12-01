@@ -11,6 +11,7 @@ out/
 .vscode/
 .idea/
 .github/copilot-instructions.md
+.agents/
 *.user
 *.suo
 .DS_Store

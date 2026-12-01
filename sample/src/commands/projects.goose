@@ -1,34 +1,32 @@
-import gander from "../../..";
-
 enum ProjectCommands {
     list {
-        shortdesc: const u8[:]     = "List projects",
-        desc:      const u8[:]     = "Show active projects, with optional owner and archived filters.",
+        shortdesc: const u8[:] = "List projects",
+        desc:      const u8[:] = "Show active projects, with optional owner and archived filters.",
         arguments: gander::ArgumentSchema = gander::arguments([
-            gander::option_default<const u8[:]>("owner", "", "Only show projects owned by this user"),
+            gander::option<const u8[:]>("owner", "", "Only show projects owned by this user"),
             gander::flag("all", "Include archived projects"),
         ]),
     },
     create {
-        shortdesc: const u8[:]       = "Create a project",
-        desc:      const u8[:]       = "Create a project record with an optional owner and visibility.",
+        shortdesc: const u8[:] = "Create a project",
+        desc:      const u8[:] = "Create a project record with an optional owner and visibility.",
         arguments: gander::ArgumentSchema = gander::arguments([
             gander::positional<const u8[:]>("name", "Human-readable project name"),
-            gander::option_default<const u8[:]>("owner", "", "Project owner"),
-            gander::option_default<const u8[:]>("template", "", "Name of a project template"),
+            gander::option<const u8[:]>("owner", "", "Project owner"),
+            gander::option<const u8[:]>("template", "", "Name of a project template"),
             gander::flag("private", "Mark the project as private"),
         ]),
     },
     show {
-        shortdesc: const u8[:]     = "Show a project",
-        desc:      const u8[:]     = "Display a project's summary and current status.",
+        shortdesc: const u8[:] = "Show a project",
+        desc:      const u8[:] = "Display a project's summary and current status.",
         arguments: gander::ArgumentSchema = gander::arguments([
             gander::positional<const u8[:]>("project", "Project slug or identifier"),
         ]),
     },
     archive {
-        shortdesc: const u8[:]        = "Archive a project",
-        desc:      const u8[:]        = "Preview archiving a project; this sample does not change stored data.",
+        shortdesc: const u8[:] = "Archive a project",
+        desc:      const u8[:] = "Preview archiving a project; this sample does not change stored data.",
         arguments: gander::ArgumentSchema = gander::arguments([
             gander::positional<const u8[:]>("project", "Project slug or identifier"),
             gander::flag("force", "Confirm the archive action"),

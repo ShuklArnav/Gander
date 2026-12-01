@@ -17,15 +17,16 @@ fn(Command&, u8[:][:]) -> bool
 ```
 
 It receives the command tree and an argument copy. Returning `false` rejects
-the invocation and suppresses callbacks. The default parser and custom parser
-overloads both support explicit argument lists:
+the invocation and suppresses command callbacks. The root callback still runs.
+The default parser and custom parser overloads both support explicit argument
+lists:
 
 ```goose
 cli.run<CLI>(["tool", "serve", "--port=8080", "public"], custom_parser);
 ```
 
-`ArgumentSchema` is a fixed-size view over name-keyed slots; `ArgumentValues`
-remains the name-keyed dictionary passed to handlers.
+`ArgumentSchema` is a fixed-size view over a declaration-order argument list;
+`ArgumentValues` remains the name-keyed dictionary passed to handlers.
 
 ## Parser state
 
@@ -37,12 +38,13 @@ conversion and required-argument validation still run before any handler:
 - `record_flag(command, name)` records a flag.
 - `record_positional(command, index, value)` records a positional.
 - `set_parse_error(message)` records a parse failure.
-- `request_help(command)` requests help output without callbacks.
+- `request_help(command)` requests help output without command callbacks.
 
-On successful parsing without a help request, Gander invokes the root callback
-once, followed by callbacks for commands recorded with `record_command`, in
-root-to-leaf order. Each command handler receives its declared arguments
-as an `ArgumentValues` dictionary keyed by argument name:
+The root `fn exec(args)` callback runs on every invocation before parsing, so
+it also runs when a custom parser fails or requests help. On successful parsing
+without a help request, Gander calls the callbacks for commands recorded with
+`record_command`, in root-to-leaf order. Each command handler receives its
+declared arguments as an `ArgumentValues` dictionary keyed by argument name:
 
 ```goose
 fn exec(_: CLI.serve, values: gander::ArgumentValues) {

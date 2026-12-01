@@ -6,16 +6,16 @@ enum CLI {
         desc:      const u8[:] = "",
         arguments: gander::ArgumentSchema = gander::arguments([
             gander::positional<const u8[:]>("input"),
-            gander::positional_default<i64>("count", 1),
+            gander::positional<i64>("count", 1),
             gander::flag("verbose", "Enable verbose output"),
             gander::option<i64>("port", "Port number"),
             gander::option<bool>("enabled", "Enable the service"),
-            gander::option_default<const u8[:]>("output", "result.txt", "Output path"),
+            gander::option<const u8[:]>("output", "result.txt", "Output path"),
         ]),
     },
 }
 
-fn exec(_: CLI) { print("root") }
+fn exec(args) { print("root") }
 fn exec(_: CLI.serve, args: gander::ArgumentValues) {
     print(
         "serve: ",
@@ -180,7 +180,8 @@ fn main() {
 
     cli.run<CLI>(["tool", "serve", "--unknown", "input.txt"]);
     cli.run<CLI>(["tool", "serve", "--help"]);
-    // Expected output: successful callbacks above; invalid input shows an
-    // error and help without callbacks; malformed custom records are rejected,
-    // and --help also skips callbacks.
+    // Expected output: the root callback prints once per run, including the
+    // final help and error cases. Successful runs also print the serve
+    // callback; invalid input shows an error and help and skips command
+    // callbacks. Malformed custom records are rejected.
 }

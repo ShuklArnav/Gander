@@ -7,8 +7,12 @@ import os;
 import slice_pool;
 import slot_pool;
 
-import .cli;
-import .parse;
+import .model;
+import .arguments;
+import .commands;
+import .parser;
+import .help;
+import .run;
 
 /*************/
 /* Reexports */
@@ -21,12 +25,12 @@ fn option<T>(
     gander::option<T>(name, desc)
 }
 
-fn option_default<T>(
+fn option<T>(
     name:  const u8[:],
     value: T,
     desc:  const u8[:] = "",
 ) -> gander::Argument {
-    gander::option_default<T>(name, value, desc)
+    gander::option<T>(name, value, desc)
 }
 
 fn flag(
@@ -43,12 +47,12 @@ fn positional<T>(
     gander::positional<T>(name, desc)
 }
 
-fn positional_default<T>(
+fn positional<T>(
     name:  const u8[:],
     value: T,
     desc:  const u8[:] = "",
 ) -> gander::Argument {
-    gander::positional_default<T>(name, value, desc)
+    gander::positional<T>(name, value, desc)
 }
 
 fn arguments(specs: gander::Argument[:]) -> gander::ArgumentSchema {
