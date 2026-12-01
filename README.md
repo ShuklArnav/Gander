@@ -3,7 +3,6 @@
 Gander is a small CLI library for the [Goose](https://github.com/aardappel/goose)
 programming language. It builds a command tree from Goose enums and dispatches
 matching `exec` overloads for the root command and selected subcommands.
-See [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
 
 ## Features
 
@@ -15,16 +14,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
 
 ## Requirements
 
-Gander targets the upstream Goose compiler. It uses only the two-binding
-`fields<T>` expansion form:
-
-```goose
-const for <NAME, ACCESSOR> in fields<MyStruct> {}
-```
-
-The accessor binding can be used in member position, and `const if` selects
-known fields. Nested enum types are recovered from a field value by type
-inference, so no third read-type binding is needed.
+The only requirement is the upstream Goose compiler.
 
 ## Quick start
 
@@ -33,7 +23,7 @@ with enums, and defines an overload for every value that should execute.
 Command variants declare arguments by name in an `ArgumentSchema`:
 
 ```goose
-import gander from "..";
+import gander from "https://github.com/ShuklArnav/Gander";
 
 enum CLI {
     hello {
@@ -99,23 +89,6 @@ fn exec(_: CLI.hello, args: gander::ArgumentValues) {
 A selected group command is called even when no child command is selected.
 Parse errors, conversion failures, and help requests display output and skip
 the command callbacks.
-
-## Breaking API change
-
-Argument declarations now produce an `ArgumentSchema` view over a flat,
-declaration-order argument list; command handlers receive resolved values as a
-name-keyed `ArgumentValues` dictionary. Replace per-command `*Args` structs and
-`fn exec(_: CLI.variant, args: SomeArgs)` parameters with
-`fn exec(_: CLI.variant, args: gander::ArgumentValues)`; root callbacks are
-`fn exec(args)`. Read values with `get_text`, `get_boolean`, and
-`get_integer`, and check whether an argument was explicitly supplied with
-`is_provided`. All accessors fail for unknown names; typed value accessors
-also fail when the stored value has the wrong type. Define `arguments` for
-every command variant, using an empty schema when it has no arguments.
-
-Define an `exec` overload for the root enum and for every command variant
-intended to run. Do not rely on omitted overloads being skipped or resolved in
-a particular way.
 
 ## Command model
 
