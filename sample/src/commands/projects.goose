@@ -1,40 +1,40 @@
 enum ProjectCommands {
     list {
-        shortdesc: const u8[:] = "List projects",
-        desc:      const u8[:] = "Show active projects, with optional owner and archived filters.",
-        arguments: gander::ArgumentSchema = gander::arguments([
-            gander::option<const u8[:]>("owner", "", "Only show projects owned by this user"),
-            gander::flag("all", "Include archived projects"),
+        const shortdesc: u8[:] = "List projects",
+        const desc:      u8[:] = "Show active projects, with optional owner and archived filters.",
+        const arguments: ArgumentSchema = arguments([
+            option<const u8[:]>("owner", "", "Only show projects owned by this user"),
+            flag("all", "Include archived projects"),
         ]),
     },
     create {
-        shortdesc: const u8[:] = "Create a project",
-        desc:      const u8[:] = "Create a project record with an optional owner and visibility.",
-        arguments: gander::ArgumentSchema = gander::arguments([
-            gander::positional<const u8[:]>("name", "Human-readable project name"),
-            gander::option<const u8[:]>("owner", "", "Project owner"),
-            gander::option<const u8[:]>("template", "", "Name of a project template"),
-            gander::flag("private", "Mark the project as private"),
+        const shortdesc: u8[:] = "Create a project",
+        const desc:      u8[:] = "Create a project record with an optional owner and visibility.",
+        const arguments: ArgumentSchema = arguments([
+            positional<const u8[:]>("name", "Human-readable project name"),
+            option<const u8[:]>("owner", "", "Project owner"),
+            option<const u8[:]>("template", "", "Name of a project template"),
+            flag("private", "Mark the project as private"),
         ]),
     },
     show {
-        shortdesc: const u8[:] = "Show a project",
-        desc:      const u8[:] = "Display a project's summary and current status.",
-        arguments: gander::ArgumentSchema = gander::arguments([
-            gander::positional<const u8[:]>("project", "Project slug or identifier"),
+        const shortdesc: u8[:] = "Show a project",
+        const desc:      u8[:] = "Display a project's summary and current status.",
+        const arguments: ArgumentSchema = arguments([
+            positional<const u8[:]>("project", "Project slug or identifier"),
         ]),
     },
     archive {
-        shortdesc: const u8[:] = "Archive a project",
-        desc:      const u8[:] = "Preview archiving a project; this sample does not change stored data.",
-        arguments: gander::ArgumentSchema = gander::arguments([
-            gander::positional<const u8[:]>("project", "Project slug or identifier"),
-            gander::flag("force", "Confirm the archive action"),
+        const shortdesc: u8[:] = "Archive a project",
+        const desc:      u8[:] = "Preview archiving a project; this sample does not change stored data.",
+        const arguments: ArgumentSchema = arguments([
+            positional<const u8[:]>("project", "Project slug or identifier"),
+            flag("force", "Confirm the archive action"),
         ]),
     },
 }
 
-fn exec(_: ProjectCommands.list, args: gander::ArgumentValues) {
+fn exec(_: ProjectCommands.list, args: ArgumentValues) {
     print(
         "List projects: owner=",
         gander::get_text(args, "owner"),
@@ -43,7 +43,7 @@ fn exec(_: ProjectCommands.list, args: gander::ArgumentValues) {
     )
 }
 
-fn exec(_: ProjectCommands.create, args: gander::ArgumentValues) {
+fn exec(_: ProjectCommands.create, args: ArgumentValues) {
     print(
         "Create project: name=",
         gander::get_text(args, "name"),
@@ -60,10 +60,10 @@ fn exec(_: ProjectCommands.create, args: gander::ArgumentValues) {
     )
 }
 
-fn exec(_: ProjectCommands.show, args: gander::ArgumentValues) {
+fn exec(_: ProjectCommands.show, args: ArgumentValues) {
     print("Show project: ", gander::get_text(args, "project"))
 }
-fn exec(_: ProjectCommands.archive, args: gander::ArgumentValues) {
+fn exec(_: ProjectCommands.archive, args: ArgumentValues) {
     print(
         "Preview archive: project=",
         gander::get_text(args, "project"),

@@ -18,6 +18,8 @@ import .run;
 /* Reexports */
 /*************/
 
+type ArgumentSchema = gander::ArgumentSchema;
+
 fn option<T>(
     name: const u8[:],
     desc: const u8[:] = "",

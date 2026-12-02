@@ -2,21 +2,21 @@ import gander from "..";
 
 enum CLI {
     serve {
-        shortdesc: const u8[:] = "Serve a directory",
-        desc:      const u8[:] = "",
-        arguments: gander::ArgumentSchema = gander::arguments([
-            gander::positional<const u8[:]>("input"),
-            gander::positional<i64>("count", 1),
-            gander::flag("verbose", "Enable verbose output"),
-            gander::option<i64>("port", "Port number"),
-            gander::option<bool>("enabled", "Enable the service"),
-            gander::option<const u8[:]>("output", "result.txt", "Output path"),
+        const shortdesc: u8[:] = "Serve a directory",
+        const desc:      u8[:] = "",
+        const arguments: ArgumentSchema = arguments([
+            positional<const u8[:]>("input"),
+            positional<i64>("count", 1),
+            flag("verbose", "Enable verbose output"),
+            option<i64>("port", "Port number"),
+            option<bool>("enabled", "Enable the service"),
+            option<const u8[:]>("output", "result.txt", "Output path"),
         ]),
     },
 }
 
 fn exec(args) { print("root") }
-fn exec(_: CLI.serve, args: gander::ArgumentValues) {
+fn exec(_: CLI.serve, args: ArgumentValues) {
     print(
         "serve: ",
         gander::is_provided(args, "verbose"),
