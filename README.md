@@ -14,7 +14,7 @@ matching `exec` overloads for the root command and selected subcommands.
 
 ## Requirements
 
-The only requirement is the upstream Goose compiler.
+The only requirement is Goose v2026.4 (runtime dce889723a23) or later.
 
 ## Quick start
 
@@ -23,21 +23,21 @@ with enums, and defines an overload for every value that should execute.
 Command variants declare arguments by name in an `ArgumentSchema`:
 
 ```goose
-import gander from "https://github.com/ShuklArnav/Gander";
+import gander from "https://github.com/ShuklArnav/Gander@v1.0.0";
 
 enum CLI {
     hello {
-        shortdesc: const u8[:] = "Print a greeting",
-        desc:      const u8[:] = "",
-        arguments: gander::ArgumentSchema = gander::arguments([
-            gander::positional<const u8[:]>("name", "world", ""),
-            gander::flag("loud"),
+        const shortdesc: u8[:] = "Print a greeting",
+        const desc:      u8[:] = "",
+        const arguments: ArgumentSchema = arguments([
+            positional<const u8[:]>("name", "world", ""),
+            flag("loud"),
         ]),
     },
 }
 
 fn exec(args) {}
-fn exec(_: CLI.hello, args: gander::ArgumentValues) {
+fn exec(_: CLI.hello, args: ArgumentValues) {
     print("Hello ", gander::get_text(args, "name"), "!");
     if gander::get_boolean(args, "loud") {
         print("Hello loudly!");
@@ -46,7 +46,7 @@ fn exec(_: CLI.hello, args: gander::ArgumentValues) {
 
 fn main() {
     let cli .= gander::CLI<CLI>("my-tool", "An example Gander CLI");
-    gander::run<CLI>(cli);
+    cli.run<CLI>();
 }
 ```
 
@@ -62,7 +62,7 @@ fn custom_parser(command: gander::Command&, args: u8[:][:]) -> bool {
     gander::parse(command, args)
 }
 
-gander::run<CLI>(cli, custom_parser);
+cli.run<CLI>(custom_parser);
 ```
 
 The parser signature is
@@ -81,7 +81,7 @@ also runs when parsing fails or help is requested. Command callbacks receive
 the variant's `ArgumentValues` dictionary:
 
 ```goose
-fn exec(_: CLI.hello, args: gander::ArgumentValues) {
+fn exec(_: CLI.hello, args: ArgumentValues) {
     print(gander::get_text(args, "name"));
 }
 ```
@@ -98,36 +98,36 @@ subcommand name.
 ```goose
 enum CLI {
     serve {
-        shortdesc: const u8[:] = "Start the server",
-        desc:      const u8[:] = "Start the development server",
-        arguments: gander::ArgumentSchema = gander::arguments([]),
-        commands:  ServerCommands,
+        const shortdesc: u8[:] = "Start the server",
+        const desc:      u8[:] = "Start the development server",
+        const arguments: ArgumentSchema = arguments([]),
+        const commands:  ServerCommands,
     },
 }
 
 enum ServerCommands {
     start {
-        shortdesc: const u8[:] = "Start",
-        desc:      const u8[:] = "",
-        arguments: gander::ArgumentSchema = gander::arguments([
-            gander::positional<const u8[:]>("config"),
-            gander::option<i64>("port", 8080, "Listen on this port"),
+        const shortdesc: u8[:] = "Start",
+        const desc:      u8[:] = "",
+        const arguments: ArgumentSchema = arguments([
+            positional<const u8[:]>("config"),
+            option<i64>("port", 8080, "Listen on this port"),
         ]),
     },
     stop {
-        shortdesc: const u8[:] = "Stop",
-        desc:      const u8[:] = "",
-        arguments: gander::ArgumentSchema = gander::arguments([]),
+        const shortdesc: u8[:] = "Stop",
+        const desc:      u8[:] = "",
+        const arguments: ArgumentSchema = arguments([]),
     },
 }
 
 fn exec(args) {}
-fn exec(_: CLI.serve, _args: gander::ArgumentValues) {}
-fn exec(_: ServerCommands.start, args: gander::ArgumentValues) {
+fn exec(_: CLI.serve, _args: ArgumentValues) {}
+fn exec(_: ServerCommands.start, args: ArgumentValues) {
     print("Serving ", gander::get_text(args, "config"), " on ",
         gander::get_integer(args, "port"));
 }
-fn exec(_: ServerCommands.stop, _args: gander::ArgumentValues) {}
+fn exec(_: ServerCommands.stop, _args: ArgumentValues) {}
 ```
 
 - `shortdesc` and `desc` control command help text.
@@ -151,7 +151,7 @@ Supported value types are `const u8[:]`, `bool` (`true` or `false`), and
 presence with `is_provided(args, name)`. All accessors fail for unknown
 names; typed value accessors also fail when the stored value has the wrong
 type. Value options and positionals without defaults are required. Use
-`gander::arguments([])` for commands with no arguments.
+`arguments([])` for commands with no arguments.
 
 A flag is written as `--name`; a value option accepts either `--name=value`
 or a value in the next token. `--` ends option parsing, and `-h`/`--help`
@@ -198,15 +198,17 @@ goose test/test.goose
 
 ```text
 gander.goose        Public package entry point
-src/init.goose      Namespace bootstrap and public reexports
-src/model.goose     Core types, pools, and command links
-src/arguments.goose Argument declarations, schemas, and value accessors
-src/commands.goose  Command-tree construction from enum reflection
-src/parser.goose    Parse state, default parser, and validation
-src/help.goose      Help formatting
-src/run.goose       Argument resolution, dispatch, and run overloads
-test/test.goose     Focused integration example
-test/parse.goose    Parser and validation integration example
+src/
+    init.goose      Namespace bootstrap and public reexports
+    model.goose     Core types, pools, and command links
+    arguments.goose Argument declarations, schemas, and value accessors
+    commands.goose  Command-tree construction from enum reflection
+    parser.goose    Parse state, default parser, and validation
+    help.goose      Help formatting
+    run.goose       Argument resolution, dispatch, and run overloads
+test/
+    test.goose      Focused integration example
+    parse.goose     Parser and validation integration example
 ```
 
 ## Contributing

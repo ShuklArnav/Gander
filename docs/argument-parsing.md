@@ -4,7 +4,7 @@ Gander's default parser reads `args()` and parses the first token after the
 executable name as a root command.
 
 ```goose
-gander::run<CLI>(cli);
+cli.run<CLI>();
 ```
 
 Pass an argument list explicitly for testing or embedding:
@@ -30,15 +30,15 @@ the declarations, copies them into pooled storage, and returns an
 ```goose
 enum CLI {
     serve {
-        arguments: gander::ArgumentSchema = gander::arguments([
-            gander::positional<const u8[:]>("input"),
-            gander::option<i64>("port", "Listening port"),
-            gander::flag("verbose"),
+        const arguments: ArgumentSchema = arguments([
+            positional<const u8[:]>("input"),
+            option<i64>("port", "Listening port"),
+            flag("verbose"),
         ]),
     },
 }
 
-fn exec(_: CLI.serve, args: gander::ArgumentValues) {
+fn exec(_: CLI.serve, args: ArgumentValues) {
     print(gander::get_text(args, "input"), " ",
         gander::get_integer(args, "port"), " ",
         gander::get_boolean(args, "verbose"));

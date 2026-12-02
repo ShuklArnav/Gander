@@ -7,7 +7,7 @@ fn custom_parser(command: gander::Command&, args: u8[:][:]) -> bool {
     gander::parse(command, args)
 }
 
-gander::run<CLI>(cli, custom_parser);
+cli.run<CLI>(custom_parser);
 ```
 
 The function signature is:
@@ -47,7 +47,7 @@ without a help request, Gander calls the callbacks for commands recorded with
 declared arguments as an `ArgumentValues` dictionary keyed by argument name:
 
 ```goose
-fn exec(_: CLI.serve, values: gander::ArgumentValues) {
+fn exec(_: CLI.serve, values: ArgumentValues) {
     print(gander::get_text(values, "directory"));
     if gander::is_provided(values, "directory") {
         print(" was supplied");

@@ -8,18 +8,7 @@ existing Goose idioms used throughout the repository.
 Gander is a small CLI library for the [Goose](https://github.com/aardappel/goose)
 programming language. It builds a command tree from Goose enums and dispatches
 matching `exec` overloads for the root command and selected subcommands.
-
-Gander targets the upstream Goose compiler. It uses only the two-binding
-`fields<T>` expansion form:
-
-```goose
-const for <NAME, ACCESSOR> in fields<MyStruct> {}
-```
-
-The accessor binding can be used in member position, such as `value.ACCESSOR`.
-Do not introduce a third read-type binding. When a nested enum type is needed,
-pass a field value to a generic helper so the compiler infers the type from the
-value instead.
+Gander supports Goose v2026.4 (runtime dce889723a23) or later.
 
 ## Checks
 
@@ -37,21 +26,14 @@ goose test/test.goose --debug
 ```
 
 When changing command construction, parsing, validation, or dispatch, run both
-typechecking and execution for `test/test.goose` and `test/parse.goose`. Keep
-the examples' output comments accurate.
+typechecking and execution for `test/*.goose`. Keep the examples' output
+comments accurate.
 
 To format changed Goose files:
 
 ```powershell
 goose format test/test.goose
-goose format src/model.goose
-goose format src/arguments.goose
-goose format src/commands.goose
-goose format src/parser.goose
-goose format src/help.goose
-goose format src/run.goose
-goose format src/init.goose
-goose format gander.goose
+goose format .
 ```
 
 ## Code conventions
@@ -72,5 +54,6 @@ Before opening a pull request:
 2. Add or update the focused example if dispatch or command construction changes.
 3. Run the checks above.
 4. Call out syntax or API changes clearly.
+5. Format modified Goose files using `goose format`.
 
 Do not include build artifacts or unrelated formatting changes.

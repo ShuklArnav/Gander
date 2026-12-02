@@ -4,15 +4,15 @@ Import Gander, declare an enum for the root command, and use enum fields to
 describe nested commands and arguments.
 
 ```goose
-import gander from "..";
+import gander from "https://github.com/ShuklArnav/Gander@v1.0.0";
 
 enum CLI {
     serve {
-        shortdesc: const u8[:] = "Serve a directory",
-        desc:      const u8[:] = "Start the local server",
-        arguments: gander::ArgumentSchema = gander::arguments([
-            gander::positional<const u8[:]>("directory"),
-            gander::flag("verbose"),
+        const shortdesc: u8[:] = "Serve a directory",
+        const desc:      u8[:] = "Start the local server",
+        const arguments: ArgumentSchema = arguments([
+            positional<const u8[:]>("directory"),
+            flag("verbose"),
         ]),
     },
 }
@@ -21,14 +21,14 @@ fn exec(args) {
     print("Starting Gander");
 }
 
-fn exec(_: CLI.serve, args: gander::ArgumentValues) {
+fn exec(_: CLI.serve, args: ArgumentValues) {
     print("Serving ", gander::get_text(args, "directory"), " verbose=",
         gander::get_boolean(args, "verbose"));
 }
 
 fn main() {
     let cli .= gander::CLI<CLI>("my-tool", "Example CLI");
-    gander::run<CLI>(cli);
+    cli.run<CLI>();
 }
 ```
 
@@ -53,34 +53,34 @@ Value types are declared in the helper's type parameter. `positional<T>` and
 overloads take a typed default. `flag` creates a boolean that defaults to
 `false`. A text default uses the three-argument form so it is not read as a
 description. Supported types are `const u8[:]`, `bool`, and `i64`. Handlers take
-`gander::ArgumentValues` and read values by name with `get_text`,
+`ArgumentValues` and read values by name with `get_text`,
 `get_boolean`, and `get_integer`; use `is_provided` to distinguish explicit
 values from defaults. All accessors fail for unknown names; typed value
 accessors also fail on type mismatches. For a command without arguments, declare
-`arguments: gander::ArgumentSchema = gander::arguments([])`.
+`arguments: ArgumentSchema = arguments([])`.
 
 ## Nested commands
 
 ```goose
 enum CLI {
     project {
-        shortdesc: const u8[:] = "",
-        desc:      const u8[:] = "",
-        arguments: gander::ArgumentSchema = gander::arguments([]),
-        commands:  ProjectCommands,
+        const shortdesc: u8[:] = "",
+        const desc:      u8[:] = "",
+        const arguments: ArgumentSchema = arguments([]),
+        const commands:  ProjectCommands,
     },
 }
 
 enum ProjectCommands {
     start {
-        shortdesc: const u8[:] = "Start a project",
-        desc:      const u8[:] = "",
-        arguments: gander::ArgumentSchema = gander::arguments([]),
+        const shortdesc: u8[:] = "Start a project",
+        const desc:      u8[:] = "",
+        const arguments: ArgumentSchema = arguments([]),
     },
 }
 
-fn exec(_: CLI.project, _args: gander::ArgumentValues) {}
-fn exec(_: ProjectCommands.start, _args: gander::ArgumentValues) {}
+fn exec(_: CLI.project, _args: ArgumentValues) {}
+fn exec(_: ProjectCommands.start, _args: ArgumentValues) {}
 ```
 
 The root callback has the form `fn exec(args)` and runs on every invocation,

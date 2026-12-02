@@ -27,10 +27,10 @@ declaration helpers; declaration order also sets positional order:
 ```goose
 enum CLI {
     serve {
-        arguments: gander::ArgumentSchema = gander::arguments([
-            gander::positional<const u8[:]>("input"),
-            gander::option<i64>("port", 8080),
-            gander::flag("verbose"),
+        const arguments: ArgumentSchema = arguments([
+            positional<const u8[:]>("input"),
+            option<i64>("port", 8080),
+            flag("verbose"),
         ]),
     },
 }
@@ -40,7 +40,7 @@ The resulting `ArgumentValues` passed to a command handler is also a
 dictionary keyed by argument name:
 
 ```goose
-fn exec(_: CLI.serve, args: gander::ArgumentValues) {
+fn exec(_: CLI.serve, args: ArgumentValues) {
     print(gander::get_text(args, "input"), " ",
         gander::get_integer(args, "port"), " ",
         gander::get_boolean(args, "verbose"));
@@ -94,7 +94,7 @@ name:
 
 All accessors fail for an unknown name; the typed value accessors also fail
 when the stored value does not match the requested type. Commands without
-arguments use `gander::arguments([])` to create an empty schema.
+arguments use `arguments([])` to create an empty schema.
 
 ## Running and parsing
 
@@ -124,6 +124,5 @@ and conversions, and records the selected commands and raw values for dispatch.
 
 Returns the current parse error text.
 
-The old zero-argument command-handler and callback accessor API has been
-removed. Handlers receive an `ArgumentValues` dictionary instead.
+Handlers receive an `ArgumentValues` dictionary instead.
 The root callback has the form `fn exec(args)`.
