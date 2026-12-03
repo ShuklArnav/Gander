@@ -27,8 +27,7 @@ groups in different files and directories.
 - A root `fn exec(args)` callback that always runs, plus typed command callbacks.
 - Flag and value options, including both `--name value` and `--name=value`.
 - Required positional arguments with names and help descriptions.
-- Callback accessors: `getText`, `getBoolean`, `getInteger`, and
-  `isProvided`.
+- Callback accessors: generic `get<T>` and `isProvided`.
 - Explicit argument lists for repeatable invocations.
 - Built-in help and parse-error output; command callbacks are skipped, but the
   root callback still runs.

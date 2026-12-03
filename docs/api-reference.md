@@ -41,9 +41,9 @@ dictionary keyed by argument name:
 
 ```goose
 fn exec(_: CLI.serve, args: ArgumentValues) {
-    print(gander::getText(args, "input"), " ",
-        gander::getInteger(args, "port"), " ",
-        gander::getBoolean(args, "verbose"));
+    print(gander::get<const u8[:]>(args, "input"), " ",
+        gander::get<i64>(args, "port"), " ",
+        gander::get<bool>(args, "verbose"));
 }
 ```
 
@@ -81,20 +81,61 @@ form so it is not read as a description.
 
 Creates an optional boolean flag. It defaults to `false`.
 
-The supported value types are `const u8[:]`, `bool` (`true` or `false`), and
-`i64`. A defaulted argument retains its default when omitted. Command handlers
-take `ArgumentValues`; use the following accessors to retrieve a value by
-name:
+The built-in value types are `const u8[:]`, `bool` (`true` or `false`), and
+`i64`. Any other type is a custom argument type. Command handlers take
+`ArgumentValues`; read values by name with the generic accessor:
 
-- `getText(values, name)` returns a text value.
-- `getBoolean(values, name)` returns a boolean value.
-- `getInteger(values, name)` returns an integer value.
+- `get<const u8[:]>(values, name)` returns a text value.
+- `get<bool>(values, name)` returns a boolean value.
+- `get<i64>(values, name)` returns an integer value.
+- `get<T>(values, name)` converts a custom value with a global
+  `fn parse(const u8[:]) -> T`.
+- `get<T>(values, name, parser)` converts a custom value with `parser`, which
+  can be any function with the signature `fn(const u8[:]) -> T`.
 - `isProvided(values, name)` reports whether the value was explicitly
   supplied, even if it has a default.
 
-All accessors fail for an unknown name; the typed value accessors also fail
-when the stored value does not match the requested type. Commands without
-arguments use `arguments([])` to create an empty schema.
+All accessors fail for an unknown name, and the typed accessors fail when the
+stored text cannot be converted. Commands without arguments use `arguments([])`
+to create an empty schema.
+
+### Custom argument types
+
+Declare a custom positional or option with the same helpers:
+
+```goose
+import std;
+
+struct Endpoint { host: const u8[:], port: i64 }
+
+fn parse(text: const u8[:]) -> Endpoint {
+    let parts = split(text, ':');
+    let port, ok = parse_int(parts[1]);
+    assert(ok);
+    Endpoint { parts[0], port }
+}
+
+enum CLI {
+    connect {
+        const arguments: ArgumentSchema = arguments([
+            positional<Endpoint>("endpoint", "HOST:PORT"),
+            option<Endpoint>("fallback", "HOST:PORT"),
+        ]),
+    },
+}
+
+fn exec(_: CLI.connect, args: ArgumentValues) {
+    let endpoint = gander::get<Endpoint>(args, "endpoint");
+    print(endpoint.host, ":", endpoint.port);
+}
+```
+
+Use `get<Endpoint>(args, "endpoint", parseEndpoint)` when the conversion
+function has another name or is declared in a namespace. Custom values are
+recorded as text and are not validated during parsing beyond their presence;
+the conversion function runs when the handler reads the value. A custom default
+is stored through its text form with `str`, so define a `format` overload for
+the type when the default should parse back predictably.
 
 ## Running and parsing
 

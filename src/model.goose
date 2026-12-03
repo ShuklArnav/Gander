@@ -12,24 +12,17 @@ enum ArgumentKind {
     flag,
 }
 
-enum ArgumentType {
-    text,
-    boolean,
-    integer,
-}
-
-// A single argument declaration. The strings in a schema are persisted in
-// `schemaTextStorage` and stay valid for the lifetime of the program.
+// A single argument declaration. `typeName` is the declared value category
+// ("text", "bool", "i64", or "custom"), used to validate recorded input.
+// `defaultText` is the rendered default.
 struct Argument {
     const name: u8[:],
     const desc: u8[:],
-    kind:           ArgumentKind,
-    valueType:      ArgumentType,
-    textDefault:    const u8[:],
-    booleanDefault: bool,
-    integerDefault: i64,
-    hasDefault:     bool,
-    required:       bool,
+    kind:        ArgumentKind,
+    typeName:    const u8[:],
+    defaultText: const u8[:],
+    hasDefault:  bool,
+    required:    bool,
 }
 
 // A fixed-size view of a command's argument declarations, in declaration
@@ -39,15 +32,11 @@ struct ArgumentSchema {
     items: Argument[:] = [],
 }
 
-// A resolved argument value passed to command handlers. This is deliberately
-// smaller than `Argument`: handlers only need the type, the value, and
-// whether the user supplied it.
+// A resolved argument value passed to command handlers. Values are stored as
+// text; `get<T>` converts them to the declared type.
 struct ArgumentValue {
-    valueType: ArgumentType,
-    text:      const u8[:],
-    boolean:   bool,
-    integer:   i64,
-    provided:  bool,
+    text:     const u8[:],
+    provided: bool,
 }
 
 type ArgumentValues = dictionary<const u8[:], ArgumentValue>;

@@ -26,20 +26,14 @@ fn makeArguments(command: Command&, schema: ArgumentSchema) -> ArgumentValues {
     for index in 0..schema.items.len {
         let argument = schema.items[index];
         var value = defaultValue(argument);
-        let parsed = parsedValues.get(index);
+        let parsed = ::get(parsedValues, index);
         if parsed {
             assert(parsed);
             value.provided = true;
             if argument.kind == ArgumentKind.flag {
-                value.boolean = true;
-            } else if argument.valueType == ArgumentType.text {
-                value.text = parsed;
-            } else if argument.valueType == ArgumentType.boolean {
-                value.boolean = parsed == "true";
-            } else if argument.valueType == ArgumentType.integer {
-                value.integer = parseInteger(parsed).value;
+                value.text = "true";
             } else {
-                abort("unsupported argument type");
+                value.text = parsed;
             }
         }
         values.insert(argument.name, value);

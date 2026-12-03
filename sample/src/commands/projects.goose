@@ -37,37 +37,37 @@ enum ProjectCommands {
 fn exec(_: ProjectCommands.list, args: ArgumentValues) {
     print(
         "List projects: owner=",
-        gander::getText(args, "owner"),
+        gander::get<const u8[:]>(args, "owner"),
         " includeArchived=",
-        gander::getBoolean(args, "all"),
+        gander::get<bool>(args, "all"),
     )
 }
 
 fn exec(_: ProjectCommands.create, args: ArgumentValues) {
     print(
         "Create project: name=",
-        gander::getText(args, "name"),
+        gander::get<const u8[:]>(args, "name"),
         " owner=",
-        gander::getText(args, "owner"),
+        gander::get<const u8[:]>(args, "owner"),
         " ownerProvided=",
         gander::isProvided(args, "owner"),
         " template=",
-        gander::getText(args, "template"),
+        gander::get<const u8[:]>(args, "template"),
         " private=",
-        gander::getBoolean(args, "private"),
+        gander::get<bool>(args, "private"),
         " positionalProvided=",
         gander::isProvided(args, "name"),
     )
 }
 
 fn exec(_: ProjectCommands.show, args: ArgumentValues) {
-    print("Show project: ", gander::getText(args, "project"))
+    print("Show project: ", gander::get<const u8[:]>(args, "project"))
 }
 fn exec(_: ProjectCommands.archive, args: ArgumentValues) {
     print(
         "Preview archive: project=",
-        gander::getText(args, "project"),
+        gander::get<const u8[:]>(args, "project"),
         " confirmed=",
-        gander::getBoolean(args, "force"),
+        gander::get<bool>(args, "force"),
     )
 }

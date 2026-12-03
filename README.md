@@ -11,6 +11,8 @@ matching `exec` overloads for the root command and selected subcommands.
 - Add short descriptions, long descriptions, and nested help output.
 - Dispatch through typed `exec` overloads that receive name-keyed argument values.
 - Declare required or defaulted text, integer, and boolean arguments.
+- Convert custom argument types with a parser function and read every value
+  through one generic `get<T>` accessor.
 
 ## Requirements
 
@@ -38,8 +40,8 @@ enum CLI {
 
 fn exec(args) {}
 fn exec(_: CLI.hello, args: ArgumentValues) {
-    print("Hello ", gander::getText(args, "name"), "!");
-    if gander::getBoolean(args, "loud") {
+    print("Hello ", gander::get<const u8[:]>(args, "name"), "!");
+    if gander::get<bool>(args, "loud") {
         print("Hello loudly!");
     }
 }
@@ -82,7 +84,7 @@ the variant's `ArgumentValues` dictionary:
 
 ```goose
 fn exec(_: CLI.hello, args: ArgumentValues) {
-    print(gander::getText(args, "name"));
+    print(gander::get<const u8[:]>(args, "name"));
 }
 ```
 
@@ -124,8 +126,8 @@ enum ServerCommands {
 fn exec(args) {}
 fn exec(_: CLI.serve, _args: ArgumentValues) {}
 fn exec(_: ServerCommands.start, args: ArgumentValues) {
-    print("Serving ", gander::getText(args, "config"), " on ",
-        gander::getInteger(args, "port"));
+    print("Serving ", gander::get<const u8[:]>(args, "config"), " on ",
+        gander::get<i64>(args, "port"));
 }
 fn exec(_: ServerCommands.stop, _args: ArgumentValues) {}
 ```
@@ -145,13 +147,52 @@ overloads for values with defaults. A text default uses the three-argument form
 so it is not read as a description:
 `positional<const u8[:]>("name", "world", "")`.
 `flag(name, desc?)` declares a boolean flag that defaults to `false`.
-Supported value types are `const u8[:]`, `bool` (`true` or `false`), and
-`i64`. Handlers read values with `getText(args, name)`,
-`getBoolean(args, name)`, or `getInteger(args, name)` and check explicit
-presence with `isProvided(args, name)`. All accessors fail for unknown
-names; typed value accessors also fail when the stored value has the wrong
-type. Value options and positionals without defaults are required. Use
+Handlers read values with `get<T>(args, name)`: use `get<const u8[:]>`,
+`get<bool>`, or `get<i64>` for the built-in types, and check explicit
+presence with `isProvided(args, name)`. Accessors fail for unknown names, and
+the typed accessors fail when the stored text cannot be converted.
+Value options and positionals without defaults are required. Use
 `arguments([])` for commands with no arguments.
+
+### Custom argument types
+
+Any other type can be used for a positional or value option. Convert the
+recorded text with a global `fn parse(const u8[:]) -> T` and read it through
+`get<T>`:
+
+```goose
+import std;
+
+struct Endpoint {
+    host: const u8[:],
+    port: i64,
+}
+
+fn parse(text: const u8[:]) -> Endpoint {
+    let parts = split(text, ':');
+    let port, ok = parse_int(parts[1]);
+    Endpoint { parts[0], port }
+}
+
+enum CLI {
+    connect {
+        const arguments: ArgumentSchema = arguments([
+            positional<Endpoint>("endpoint", "HOST:PORT"),
+        ]),
+    },
+}
+
+fn exec(_: CLI.connect, args: ArgumentValues) {
+    let endpoint = gander::get<Endpoint>(args, "endpoint");
+    print(endpoint.host, ":", endpoint.port);
+}
+```
+
+The parser can have any name when it is passed to the three-argument form:
+`get<Endpoint>(args, "endpoint", parseEndpoint)`. This is the general form and
+also works for parsers declared in a namespace. Custom defaults are stored
+through their text form, so define a `format` overload for a custom type whose
+default should parse back predictably.
 
 A flag is written as `--name`; a value option accepts either `--name=value`
 or a value in the next token. `--` ends option parsing, and `-h`/`--help`
@@ -173,6 +214,8 @@ goose test/test.goose
 goose test/test.goose --debug
 goose check test/parse.goose
 goose test/parse.goose
+goose check test/custom.goose
+goose test/custom.goose
 ```
 
 The example runs a fixed argument sequence and prints each selected `exec`
@@ -209,12 +252,14 @@ src/
 test/
     test.goose      Focused integration example
     parse.goose     Parser and validation integration example
+    custom.goose    Custom argument type and conversion integration example
 ```
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Changes to command construction,
-parsing, or dispatch should be typechecked and executed against both examples.
+parsing, conversion, or dispatch should be typechecked and executed against all
+examples.
 
 ## License
 

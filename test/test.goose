@@ -48,13 +48,13 @@ fn exec(args) { print("Running `goose`") }
 fn exec(_: CLI.command1, args: ArgumentValues) {
     print(
         "Running `goose command1` with --some=",
-        gander::getInteger(args, "some"),
+        gander::get<i64>(args, "some"),
         " scope=",
-        gander::getText(args, "scope"),
+        gander::get<const u8[:]>(args, "scope"),
     )
 }
 fn exec(_: Command1.subcommand1, args: ArgumentValues) {
-    print("Running `goose command1 subcommand1` with ", gander::getText(args, "Some"))
+    print("Running `goose command1 subcommand1` with ", gander::get<const u8[:]>(args, "Some"))
 }
 fn exec(_: Command1.subcommand2, _args: ArgumentValues) {
     print("Running `goose command1 subcommand2`")
