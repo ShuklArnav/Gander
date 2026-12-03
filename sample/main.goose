@@ -1,6 +1,6 @@
 import gander from "..";
 // In your project, use this insead:
-// import gander from "github.com/ShuklaArnav/Gander@v1.0.0";
+// import gander from "github.com/ShuklaArnav/Gander@v1.0.1";
 
 import .src.init;
 

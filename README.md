@@ -25,7 +25,7 @@ with enums, and defines an overload for every value that should execute.
 Command variants declare arguments by name in an `ArgumentSchema`:
 
 ```goose
-import gander from "https://github.com/ShuklArnav/Gander@v1.0.0";
+import gander from "https://github.com/ShuklArnav/Gander@v1.0.1";
 
 enum CLI {
     hello {
