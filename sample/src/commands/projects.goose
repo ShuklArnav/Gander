@@ -37,37 +37,37 @@ enum ProjectCommands {
 fn exec(_: ProjectCommands.list, args: ArgumentValues) {
     print(
         "List projects: owner=",
-        gander::get_text(args, "owner"),
-        " include_archived=",
-        gander::get_boolean(args, "all"),
+        gander::getText(args, "owner"),
+        " includeArchived=",
+        gander::getBoolean(args, "all"),
     )
 }
 
 fn exec(_: ProjectCommands.create, args: ArgumentValues) {
     print(
         "Create project: name=",
-        gander::get_text(args, "name"),
+        gander::getText(args, "name"),
         " owner=",
-        gander::get_text(args, "owner"),
-        " owner_provided=",
-        gander::is_provided(args, "owner"),
+        gander::getText(args, "owner"),
+        " ownerProvided=",
+        gander::isProvided(args, "owner"),
         " template=",
-        gander::get_text(args, "template"),
+        gander::getText(args, "template"),
         " private=",
-        gander::get_boolean(args, "private"),
-        " positional_provided=",
-        gander::is_provided(args, "name"),
+        gander::getBoolean(args, "private"),
+        " positionalProvided=",
+        gander::isProvided(args, "name"),
     )
 }
 
 fn exec(_: ProjectCommands.show, args: ArgumentValues) {
-    print("Show project: ", gander::get_text(args, "project"))
+    print("Show project: ", gander::getText(args, "project"))
 }
 fn exec(_: ProjectCommands.archive, args: ArgumentValues) {
     print(
         "Preview archive: project=",
-        gander::get_text(args, "project"),
+        gander::getText(args, "project"),
         " confirmed=",
-        gander::get_boolean(args, "force"),
+        gander::getBoolean(args, "force"),
     )
 }

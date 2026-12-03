@@ -6,7 +6,7 @@ namespace gander;
 /* Formatting and printing */
 /***************************/
 
-/// Recursively list all commands and their arguments.
+// Recursively list all commands and their arguments.
 recursive fn list(command: Command, depth: i64, out: u8[>..]&) {
     for i in depth { format(out, "    "); }
     format(out, command.name, "    ", command.shortdesc, "\n");
@@ -26,7 +26,7 @@ recursive fn list(command: Command, depth: i64, out: u8[>..]&) {
     }
 }
 
-/// Overload `format` for `Command`.
+// Overload `format` for `Command`.
 fn format(out: u8[>..]&, command: Command) {
     var buf: u8[>..] = [];
     list(command, 0, buf);

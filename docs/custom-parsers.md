@@ -3,11 +3,11 @@
 The default parser can be replaced with a compile-time function value:
 
 ```goose
-fn custom_parser(command: gander::Command&, args: u8[:][:]) -> bool {
+fn customParser(command: gander::Command&, args: u8[:][:]) -> bool {
     gander::parse(command, args)
 }
 
-cli.run<CLI>(custom_parser);
+cli.run<CLI>(customParser);
 ```
 
 The function signature is:
@@ -22,7 +22,7 @@ The default parser and custom parser overloads both support explicit argument
 lists:
 
 ```goose
-cli.run<CLI>(["tool", "serve", "--port=8080", "public"], custom_parser);
+cli.run<CLI>(["tool", "serve", "--port=8080", "public"], customParser);
 ```
 
 `ArgumentSchema` is a fixed-size view over a declaration-order argument list;
@@ -33,30 +33,30 @@ cli.run<CLI>(["tool", "serve", "--port=8080", "public"], custom_parser);
 Custom parsers can use the public state helpers to record raw input. Typed
 conversion and required-argument validation still run before any handler:
 
-- `record_command(command)` records a selected command for dispatch.
-- `record_option(command, name, value)` records a value option.
-- `record_flag(command, name)` records a flag.
-- `record_positional(command, index, value)` records a positional.
-- `set_parse_error(message)` records a parse failure.
-- `request_help(command)` requests help output without command callbacks.
+- `recordCommand(command)` records a selected command for dispatch.
+- `recordOption(command, name, value)` records a value option.
+- `recordFlag(command, name)` records a flag.
+- `recordPositional(command, index, value)` records a positional.
+- `setParseError(message)` records a parse failure.
+- `requestHelp(command)` requests help output without command callbacks.
 
 The root `fn exec(args)` callback runs on every invocation before parsing, so
 it also runs when a custom parser fails or requests help. On successful parsing
 without a help request, Gander calls the callbacks for commands recorded with
-`record_command`, in root-to-leaf order. Each command handler receives its
+`recordCommand`, in root-to-leaf order. Each command handler receives its
 declared arguments as an `ArgumentValues` dictionary keyed by argument name:
 
 ```goose
 fn exec(_: CLI.serve, values: ArgumentValues) {
-    print(gander::get_text(values, "directory"));
-    if gander::is_provided(values, "directory") {
+    print(gander::getText(values, "directory"));
+    if gander::isProvided(values, "directory") {
         print(" was supplied");
     }
 }
 ```
 
-Use `get_text`, `get_boolean`, or `get_integer` to read a converted value, and
-`is_provided` to check whether it was explicitly supplied. All accessors fail
+Use `getText`, `getBoolean`, or `getInteger` to read a converted value, and
+`isProvided` to check whether it was explicitly supplied. All accessors fail
 for unknown names; typed value accessors also fail on type mismatches. Record
 a selected group command even if no child is selected; its callback still runs.
 

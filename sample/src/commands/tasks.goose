@@ -33,36 +33,36 @@ enum TaskCommands {
 fn exec(_: TaskCommands.list, args: ArgumentValues) {
     print(
         "List tasks: project=",
-        gander::get_text(args, "project"),
+        gander::getText(args, "project"),
         " status=",
-        gander::get_text(args, "status"),
-        " include_completed=",
-        gander::get_boolean(args, "include-completed"),
+        gander::getText(args, "status"),
+        " includeCompleted=",
+        gander::getBoolean(args, "include-completed"),
     )
 }
 
 fn exec(_: TaskCommands.add, args: ArgumentValues) {
     print(
         "Add task: title=",
-        gander::get_text(args, "title"),
+        gander::getText(args, "title"),
         " project=",
-        gander::get_text(args, "project"),
+        gander::getText(args, "project"),
         " priority=",
-        gander::get_text(args, "priority"),
+        gander::getText(args, "priority"),
         " due=",
-        gander::get_text(args, "due"),
+        gander::getText(args, "due"),
         " blocked=",
-        gander::get_boolean(args, "blocked"),
+        gander::getBoolean(args, "blocked"),
     )
 }
 
 fn exec(_: TaskCommands.complete, args: ArgumentValues) {
     print(
         "Preview complete: task=",
-        gander::get_text(args, "task"),
+        gander::getText(args, "task"),
         " note=",
-        gander::get_text(args, "note"),
+        gander::getText(args, "note"),
         " quiet=",
-        gander::get_boolean(args, "quiet"),
+        gander::getBoolean(args, "quiet"),
     )
 }

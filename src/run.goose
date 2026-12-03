@@ -6,38 +6,38 @@ namespace gander;
 /* Argument resolution */
 /***********************/
 
-fn make_arguments(command: Command&, schema: ArgumentSchema) -> ArgumentValues {
+fn makeArguments(command: Command&, schema: ArgumentSchema) -> ArgumentValues {
     var values: ArgumentValues = dictionary<const u8[:], ArgumentValue> {};
     values.reserve(schema.count);
 
-    var parsed_values = dictionary<i64, const u8[:]> {};
-    parsed_values.reserve(schema.count);
-    for parsed in parse_state.options[parse_state.options_start..] {
-        if same_command(parsed.command, command) && parsed.argument >= 0 {
-            parsed_values.insert(parsed.argument, parsed.value);
+    var parsedValues = dictionary<i64, const u8[:]> {};
+    parsedValues.reserve(schema.count);
+    for parsed in parseState.options[parseState.optionsStart..] {
+        if sameCommand(parsed.command, command) && parsed.argument >= 0 {
+            parsedValues.insert(parsed.argument, parsed.value);
         }
     }
-    for parsed in parse_state.positionals[parse_state.positionals_start..] {
-        if same_command(parsed.command, command) && parsed.argument >= 0 {
-            parsed_values.insert(parsed.argument, parsed.value);
+    for parsed in parseState.positionals[parseState.positionalsStart..] {
+        if sameCommand(parsed.command, command) && parsed.argument >= 0 {
+            parsedValues.insert(parsed.argument, parsed.value);
         }
     }
 
     for index in 0..schema.items.len {
         let argument = schema.items[index];
-        var value = default_value(argument);
-        let parsed = parsed_values.get(index);
+        var value = defaultValue(argument);
+        let parsed = parsedValues.get(index);
         if parsed {
             assert(parsed);
             value.provided = true;
             if argument.kind == ArgumentKind.flag {
                 value.boolean = true;
-            } else if argument.value_type == ArgumentType.text {
+            } else if argument.valueType == ArgumentType.text {
                 value.text = parsed;
-            } else if argument.value_type == ArgumentType.boolean {
+            } else if argument.valueType == ArgumentType.boolean {
                 value.boolean = parsed == "true";
-            } else if argument.value_type == ArgumentType.integer {
-                value.integer = parse_integer(parsed).value;
+            } else if argument.valueType == ArgumentType.integer {
+                value.integer = parseInteger(parsed).value;
             } else {
                 abort("unsupported argument type");
             }
@@ -51,28 +51,28 @@ fn make_arguments(command: Command&, schema: ArgumentSchema) -> ArgumentValues {
 /* Command dispatch    */
 /***********************/
 
-/// Continue dispatch into a nested command enum. The value's type names the
-/// nested enum, so the two-binding `fields` expansion can infer it.
-recursive fn dispatch_child<T>(_: T&, index: i64) {
+// Continue dispatch into a nested command enum. The value's type names the
+// nested enum, so the two-binding `fields` expansion can infer it.
+recursive fn dispatchChild<T>(_: T&, index: i64) {
     dispatch<T>(index);
 }
 
-/// Dispatch the commands recorded by the parser.
+// Dispatch the commands recorded by the parser.
 recursive fn dispatch<T>(index: i64) {
-    guard index < parse_state.commands.len - parse_state.commands_start else {
+    guard index < parseState.commands.len - parseState.commandsStart else {
         return;
     }
-    let command = parse_state.commands[parse_state.commands_start + index];
+    let command = parseState.commands[parseState.commandsStart + index];
     assert(command);
 
     const for <NAME, VARIANT> in variants<T> {
         if command.name == NAME {
             let variant = VARIANT { .. };
-            let arguments = make_arguments(command, variant.arguments);
+            let arguments = makeArguments(command, variant.arguments);
             exec(variant, copy(arguments));
             const for <PROP, ACCESSOR> in fields<VARIANT> {
                 const if PROP == "commands" {
-                    dispatch_child(variant.ACCESSOR, index + 1);
+                    dispatchChild(variant.ACCESSOR, index + 1);
                 }
             }
             return;
@@ -84,24 +84,24 @@ recursive fn dispatch<T>(index: i64) {
 /* Running             */
 /***********************/
 
-fn show_parse_failure(command: Command&) {
-    print(parse_state.error_value, "\n");
-    if parse_state.error_command {
-        print(parse_state.error_command);
+fn showParseFailure(command: Command&) {
+    print(parseState.errorValue, "\n");
+    if parseState.errorCommand {
+        print(parseState.errorCommand);
     } else {
         print(command);
     }
 }
 
-fn show_help(command: Command&) {
-    if parse_state.help_command {
-        print(parse_state.help_command);
+fn showHelp(command: Command&) {
+    if parseState.helpCommand {
+        print(parseState.helpCommand);
     } else {
         print(command);
     }
 }
 
-fn run_parsed<T, F: fn(Command&, u8[:][:]) -> bool>(
+fn runParsed<T, F: fn(Command&, u8[:][:]) -> bool>(
     command: Command&,
     args,
 ) {
@@ -111,44 +111,44 @@ fn run_parsed<T, F: fn(Command&, u8[:][:]) -> bool>(
 
     var text:  u8[>..]    = [];
     var views: u8[:][>..] = [];
-    begin_parse();
-    let copied = copy_arguments(args, text, views);
+    beginParse();
+    let copied = copyArguments(args, text, views);
 
     if !F(command, copied) {
-        if parse_state.error_value.len == 0 {
-            set_parse_error("Argument parsing failed");
+        if parseState.errorValue.len == 0 {
+            setParseError("Argument parsing failed");
         }
-        show_parse_failure(command);
+        showParseFailure(command);
         return;
     }
-    if !parse_state.help_requested && !validate_parsed_arguments() {
-        show_parse_failure(command);
+    if !parseState.helpRequested && !validateParsedArguments() {
+        showParseFailure(command);
         return;
     }
-    if parse_state.help_requested {
-        show_help(command);
+    if parseState.helpRequested {
+        showHelp(command);
         return;
     }
 
     dispatch<T>(0);
 }
 
-/// Run using the default parser and process arguments.
+// Run using the default parser and process arguments.
 fn run<T>(command: Command&) {
-    run_parsed<T>(command, args(), parse_mutable);
+    runParsed<T>(command, args(), parseMutable);
 }
 
-/// Run using the default parser and an explicit argument list.
+// Run using the default parser and an explicit argument list.
 fn run<T>(command: Command&, args) {
-    run_parsed<T>(command, args, parse_mutable);
+    runParsed<T>(command, args, parseMutable);
 }
 
-/// Run using a custom parser and process arguments.
+// Run using a custom parser and process arguments.
 fn run<T, F: fn(Command&, u8[:][:]) -> bool>(command: Command&) {
-    run_parsed<T>(command, args(), F);
+    runParsed<T>(command, args(), F);
 }
 
-/// Run using a custom parser and an explicit argument list.
+// Run using a custom parser and an explicit argument list.
 fn run<T, F: fn(Command&, u8[:][:]) -> bool>(command: Command&, args) {
-    run_parsed<T>(command, args, F);
+    runParsed<T>(command, args, F);
 }

@@ -41,9 +41,9 @@ dictionary keyed by argument name:
 
 ```goose
 fn exec(_: CLI.serve, args: ArgumentValues) {
-    print(gander::get_text(args, "input"), " ",
-        gander::get_integer(args, "port"), " ",
-        gander::get_boolean(args, "verbose"));
+    print(gander::getText(args, "input"), " ",
+        gander::getInteger(args, "port"), " ",
+        gander::getBoolean(args, "verbose"));
 }
 ```
 
@@ -86,10 +86,10 @@ The supported value types are `const u8[:]`, `bool` (`true` or `false`), and
 take `ArgumentValues`; use the following accessors to retrieve a value by
 name:
 
-- `get_text(values, name)` returns a text value.
-- `get_boolean(values, name)` returns a boolean value.
-- `get_integer(values, name)` returns an integer value.
-- `is_provided(values, name)` reports whether the value was explicitly
+- `getText(values, name)` returns a text value.
+- `getBoolean(values, name)` returns a boolean value.
+- `getInteger(values, name)` returns an integer value.
+- `isProvided(values, name)` reports whether the value was explicitly
   supplied, even if it has a default.
 
 All accessors fail for an unknown name; the typed value accessors also fail
@@ -120,7 +120,7 @@ has the signature `fn(Command&, u8[:][:]) -> bool`.
 Runs the default parser against an argument list, validates required values
 and conversions, and records the selected commands and raw values for dispatch.
 
-### `parse_error()`
+### `parseError()`
 
 Returns the current parse error text.
 

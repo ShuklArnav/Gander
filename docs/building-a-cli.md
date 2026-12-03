@@ -22,8 +22,8 @@ fn exec(args) {
 }
 
 fn exec(_: CLI.serve, args: ArgumentValues) {
-    print("Serving ", gander::get_text(args, "directory"), " verbose=",
-        gander::get_boolean(args, "verbose"));
+    print("Serving ", gander::getText(args, "directory"), " verbose=",
+        gander::getBoolean(args, "verbose"));
 }
 
 fn main() {
@@ -53,8 +53,8 @@ Value types are declared in the helper's type parameter. `positional<T>` and
 overloads take a typed default. `flag` creates a boolean that defaults to
 `false`. A text default uses the three-argument form so it is not read as a
 description. Supported types are `const u8[:]`, `bool`, and `i64`. Handlers take
-`ArgumentValues` and read values by name with `get_text`,
-`get_boolean`, and `get_integer`; use `is_provided` to distinguish explicit
+`ArgumentValues` and read values by name with `getText`,
+`getBoolean`, and `getInteger`; use `isProvided` to distinguish explicit
 values from defaults. All accessors fail for unknown names; typed value
 accessors also fail on type mismatches. For a command without arguments, declare
 `arguments: ArgumentSchema = arguments([])`.

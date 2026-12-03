@@ -38,8 +38,8 @@ enum CLI {
 
 fn exec(args) {}
 fn exec(_: CLI.hello, args: ArgumentValues) {
-    print("Hello ", gander::get_text(args, "name"), "!");
-    if gander::get_boolean(args, "loud") {
+    print("Hello ", gander::getText(args, "name"), "!");
+    if gander::getBoolean(args, "loud") {
         print("Hello loudly!");
     }
 }
@@ -58,20 +58,20 @@ arguments; `run<T>(command, args)` accepts an explicit argument list. To
 provide a parser, pass a compile-time function value to `run<T, F>`:
 
 ```goose
-fn custom_parser(command: gander::Command&, args: u8[:][:]) -> bool {
+fn customParser(command: gander::Command&, args: u8[:][:]) -> bool {
     gander::parse(command, args)
 }
 
-cli.run<CLI>(custom_parser);
+cli.run<CLI>(customParser);
 ```
 
 The parser signature is
 `fn(Command&, u8[:][:]) -> bool`. It receives the command tree and a copy of
 the argument list, and returns whether parsing succeeded. Custom parsers
-can populate dispatch state with `record_command`, `record_option`,
-`record_flag`, and `record_positional`, or report failure with
-`set_parse_error`. Gander validates required arguments and converts recorded
-values before calling handlers. Use `request_help(command)` to display help
+can populate dispatch state with `recordCommand`, `recordOption`,
+`recordFlag`, and `recordPositional`, or report failure with
+`setParseError`. Gander validates required arguments and converts recorded
+values before calling handlers. Use `requestHelp(command)` to display help
 without dispatching callbacks.
 
 After parsing and typed conversion succeed without a help request, Gander calls
@@ -82,7 +82,7 @@ the variant's `ArgumentValues` dictionary:
 
 ```goose
 fn exec(_: CLI.hello, args: ArgumentValues) {
-    print(gander::get_text(args, "name"));
+    print(gander::getText(args, "name"));
 }
 ```
 
@@ -124,8 +124,8 @@ enum ServerCommands {
 fn exec(args) {}
 fn exec(_: CLI.serve, _args: ArgumentValues) {}
 fn exec(_: ServerCommands.start, args: ArgumentValues) {
-    print("Serving ", gander::get_text(args, "config"), " on ",
-        gander::get_integer(args, "port"));
+    print("Serving ", gander::getText(args, "config"), " on ",
+        gander::getInteger(args, "port"));
 }
 fn exec(_: ServerCommands.stop, _args: ArgumentValues) {}
 ```
@@ -146,9 +146,9 @@ so it is not read as a description:
 `positional<const u8[:]>("name", "world", "")`.
 `flag(name, desc?)` declares a boolean flag that defaults to `false`.
 Supported value types are `const u8[:]`, `bool` (`true` or `false`), and
-`i64`. Handlers read values with `get_text(args, name)`,
-`get_boolean(args, name)`, or `get_integer(args, name)` and check explicit
-presence with `is_provided(args, name)`. All accessors fail for unknown
+`i64`. Handlers read values with `getText(args, name)`,
+`getBoolean(args, name)`, or `getInteger(args, name)` and check explicit
+presence with `isProvided(args, name)`. All accessors fail for unknown
 names; typed value accessors also fail when the stored value has the wrong
 type. Value options and positionals without defaults are required. Use
 `arguments([])` for commands with no arguments.
@@ -163,7 +163,7 @@ precedence over remaining optional positionals. The root `fn exec(args)`
 callback runs on every invocation, before parsing, so it also runs for help and
 parse failures. After successful parsing without a help request, Gander calls
 each selected command in root-to-leaf order; a selected group callback still
-runs when no child is selected. `parse_error` provides parse-error information.
+runs when no child is selected. `parseError` provides parse-error information.
 
 ## Running the example
 

@@ -39,9 +39,9 @@ enum CLI {
 }
 
 fn exec(_: CLI.serve, args: ArgumentValues) {
-    print(gander::get_text(args, "input"), " ",
-        gander::get_integer(args, "port"), " ",
-        gander::get_boolean(args, "verbose"));
+    print(gander::getText(args, "input"), " ",
+        gander::getInteger(args, "port"), " ",
+        gander::getBoolean(args, "verbose"));
 }
 ```
 
@@ -55,8 +55,8 @@ default uses the three-argument form so it is not read as a description.
 The supported value types are `const u8[:]`, `bool`, and `i64`. Boolean
 options accept `true` or `false`. Handlers receive the command's resolved
 values as an `ArgumentValues` dictionary. Read converted values with
-`get_text(values, name)`, `get_boolean(values, name)`, or
-`get_integer(values, name)`; `is_provided(values, name)` indicates explicit
+`getText(values, name)`, `getBoolean(values, name)`, or
+`getInteger(values, name)`; `isProvided(values, name)` indicates explicit
 presence, including when a value has a default. All accessors fail for an
 unknown name; typed value accessors also fail when the stored type does not
 match. If a value option or positional has no default, it is required.
