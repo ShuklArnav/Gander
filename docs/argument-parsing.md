@@ -39,9 +39,9 @@ enum CLI {
 }
 
 fn exec(_: CLI.serve, args: ArgumentValues) {
-    print(gander::getText(args, "input"), " ",
-        gander::getInteger(args, "port"), " ",
-        gander::getBoolean(args, "verbose"));
+    print(gander::get<const u8[:]>(args, "input"), " ",
+        gander::get<i64>(args, "port"), " ",
+        gander::get<bool>(args, "verbose"));
 }
 ```
 
@@ -52,15 +52,54 @@ Use `option<T>(name, desc?)` for a required value option and the
 `flag(name, desc?)` declares a boolean flag that defaults to `false`. A text
 default uses the three-argument form so it is not read as a description.
 
-The supported value types are `const u8[:]`, `bool`, and `i64`. Boolean
+The built-in value types are `const u8[:]`, `bool`, and `i64`. Boolean
 options accept `true` or `false`. Handlers receive the command's resolved
-values as an `ArgumentValues` dictionary. Read converted values with
-`getText(values, name)`, `getBoolean(values, name)`, or
-`getInteger(values, name)`; `isProvided(values, name)` indicates explicit
-presence, including when a value has a default. All accessors fail for an
-unknown name; typed value accessors also fail when the stored type does not
+values as an `ArgumentValues` dictionary. Read converted values by name with
+`get<T>(values, name)`: `get<const u8[:]>`, `get<bool>`, and `get<i64>` cover
+the built-in types, while any other `T` is a custom type converted from the
+recorded text. `isProvided(values, name)` indicates explicit presence,
+including when a value has a default. The older `getText`, `getBoolean`, and
+`getInteger` accessors remain available. All accessors fail for an unknown
+name; the built-in typed accessors also fail when the stored type does not
 match. If a value option or positional has no default, it is required.
 Commands with no arguments use `gander::arguments([])`.
+
+## Custom argument types
+
+Declare a custom positional or option with the same helpers and read it with
+`get<T>`. A global parser named `parse` is used by the two-argument form:
+
+```goose
+import std;
+
+struct Endpoint { host: const u8[:], port: i64 }
+
+fn parse(text: const u8[:]) -> Endpoint {
+    let parts = split(text, ':');
+    let port, ok = parse_int(parts[1]);
+    assert(ok);
+    Endpoint { parts[0], port }
+}
+
+enum CLI {
+    connect {
+        const arguments: ArgumentSchema = arguments([
+            positional<Endpoint>("endpoint", "HOST:PORT"),
+        ]),
+    },
+}
+
+fn exec(_: CLI.connect, args: ArgumentValues) {
+    let endpoint = gander::get<Endpoint>(args, "endpoint");
+    print(endpoint.host, ":", endpoint.port);
+}
+```
+
+Use the three-argument form for any other parser name:
+`get<Endpoint>(args, "endpoint", parseEndpoint)`. Custom values are recorded as
+text and converted when the handler reads them. A custom default is stored
+through its text form with `str`, so define a `format` overload for a type whose
+default should parse back predictably.
 
 ## Parsing forms
 

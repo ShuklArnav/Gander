@@ -12,11 +12,15 @@ Gander supports Goose v2026.4 (runtime dce889723a23) or later.
 
 ## Checks
 
-Typecheck and run the integration example:
+Typecheck and run the integration examples:
 
 ```powershell
 goose check test/test.goose
 goose test/test.goose
+goose check test/parse.goose
+goose test/parse.goose
+goose check test/custom.goose
+goose test/custom.goose
 ```
 
 For overflow, range, and tag checks, use:
@@ -25,9 +29,9 @@ For overflow, range, and tag checks, use:
 goose test/test.goose --debug
 ```
 
-When changing command construction, parsing, validation, or dispatch, run both
-typechecking and execution for `test/*.goose`. Keep the examples' output
-comments accurate.
+When changing command construction, parsing, conversion, validation, or
+dispatch, run both typechecking and execution for `test/*.goose`. Keep the
+examples' output comments accurate.
 
 To format changed Goose files:
 

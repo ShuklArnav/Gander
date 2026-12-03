@@ -48,17 +48,21 @@ declared arguments as an `ArgumentValues` dictionary keyed by argument name:
 
 ```goose
 fn exec(_: CLI.serve, values: ArgumentValues) {
-    print(gander::getText(values, "directory"));
+    print(gander::get<const u8[:]>(values, "directory"));
     if gander::isProvided(values, "directory") {
         print(" was supplied");
     }
 }
 ```
 
-Use `getText`, `getBoolean`, or `getInteger` to read a converted value, and
-`isProvided` to check whether it was explicitly supplied. All accessors fail
-for unknown names; typed value accessors also fail on type mismatches. Record
-a selected group command even if no child is selected; its callback still runs.
+Use `get<T>` to read a converted value and `isProvided` to check whether it was
+explicitly supplied. The built-in types are `const u8[:]`, `bool`, and `i64`;
+the older `getText`, `getBoolean`, and `getInteger` accessors remain available.
+Any other `T` is a custom type converted from the recorded text by a global
+`fn parse(const u8[:]) -> T`, or by the function value passed as a third
+argument: `get<T>(values, name, parser)`. All accessors fail for unknown names;
+the built-in typed accessors also fail on type mismatches. Record a selected
+group command even if no child is selected; its callback still runs.
 
 If a custom parser returns `false` and does not set an error, Gander reports
 `Argument parsing failed`.

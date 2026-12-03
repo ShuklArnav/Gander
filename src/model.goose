@@ -16,6 +16,7 @@ enum ArgumentType {
     text,
     boolean,
     integer,
+    custom, // recorded text converted by a parser in the handler
 }
 
 // A single argument declaration. The strings in a schema are persisted in

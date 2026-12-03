@@ -22,8 +22,8 @@ fn exec(args) {
 }
 
 fn exec(_: CLI.serve, args: ArgumentValues) {
-    print("Serving ", gander::getText(args, "directory"), " verbose=",
-        gander::getBoolean(args, "verbose"));
+    print("Serving ", gander::get<const u8[:]>(args, "directory"), " verbose=",
+        gander::get<bool>(args, "verbose"));
 }
 
 fn main() {
@@ -52,12 +52,21 @@ Value types are declared in the helper's type parameter. `positional<T>` and
 `positional<T>(name, value, desc?)` and `option<T>(name, value, desc?)`
 overloads take a typed default. `flag` creates a boolean that defaults to
 `false`. A text default uses the three-argument form so it is not read as a
-description. Supported types are `const u8[:]`, `bool`, and `i64`. Handlers take
-`ArgumentValues` and read values by name with `getText`,
-`getBoolean`, and `getInteger`; use `isProvided` to distinguish explicit
-values from defaults. All accessors fail for unknown names; typed value
+description. The built-in types are `const u8[:]`, `bool`, and `i64`. Handlers
+take `ArgumentValues` and read values by name with `get<T>`: use
+`get<const u8[:]>`, `get<bool>`, or `get<i64>` for built-in values, and
+`get<T>` for a custom type. Use `isProvided` to distinguish explicit values
+from defaults. The older `getText`, `getBoolean`, and `getInteger` accessors
+remain available. All accessors fail for unknown names; the built-in typed
 accessors also fail on type mismatches. For a command without arguments, declare
 `arguments: ArgumentSchema = arguments([])`.
+
+Custom types are converted from the recorded text by a global
+`fn parse(const u8[:]) -> T` when read with the two-argument `get<T>`. Pass a
+different parser as a function value for the three-argument form:
+`gander::get<Endpoint>(args, "endpoint", parseEndpoint)`. A custom default is
+stored through its text form, so define a `format` overload when the default
+must parse back predictably.
 
 ## Nested commands
 

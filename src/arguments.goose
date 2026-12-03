@@ -23,7 +23,7 @@ fn argumentType<T>() -> ArgumentType {
     const if same<T, const u8[:]> { return ArgumentType.text; }
     else const if same<T, bool> { return ArgumentType.boolean; }
     else const if same<T, i64> { return ArgumentType.integer; }
-    else { abort("argument values support const u8[:], bool, and i64"); }
+    else { return ArgumentType.custom; }
 }
 
 fn makeArgument<T>(
@@ -40,6 +40,12 @@ fn makeArgument<T>(
     const if same<T, const u8[:]> { textDefault = value; }
     else const if same<T, bool> { booleanDefault = value; }
     else const if same<T, i64> { integerDefault = value; }
+    else {
+        // Custom defaults are stored as text and converted again by the
+        // handler's parser. Persist immediately so the slice stays valid after
+        // the temporary `str` buffer dies.
+        if hasDefault { textDefault = persistSchemaText(str(value)); }
+    }
     Argument {
         name,
         desc,
@@ -179,6 +185,7 @@ fn parseInteger(value: const u8[:]) -> ParsedInteger {
 
 fn validArgumentValue(kind: ArgumentType, value: const u8[:]) -> bool {
     if kind == ArgumentType.text { return true; }
+    if kind == ArgumentType.custom { return true; }
     if kind == ArgumentType.boolean { return value == "true" || value == "false"; }
     parseInteger(value).valid
 }
@@ -197,9 +204,12 @@ fn defaultValue(argument: Argument) -> ArgumentValue {
 /* Handler accessors  */
 /**********************/
 
+// The generic `get<T>` accessor below shadows the standard dictionary `get`
+// inside this namespace, so dictionary lookups here are written `::get`.
+
 // Return a parsed text argument by name.
 fn getText(values: ArgumentValues&, name: const u8[:]) -> const u8[:] {
-    let argument = values.get(name);
+    let argument = ::get(values, name);
     if !argument { abort("unknown argument name"); }
     assert(argument);
     if argument.valueType != ArgumentType.text {
@@ -210,7 +220,7 @@ fn getText(values: ArgumentValues&, name: const u8[:]) -> const u8[:] {
 
 // Return a parsed boolean argument by name.
 fn getBoolean(values: ArgumentValues&, name: const u8[:]) -> bool {
-    let argument = values.get(name);
+    let argument = ::get(values, name);
     if !argument { abort("unknown argument name"); }
     assert(argument);
     if argument.valueType != ArgumentType.boolean {
@@ -221,7 +231,7 @@ fn getBoolean(values: ArgumentValues&, name: const u8[:]) -> bool {
 
 // Return a parsed integer argument by name.
 fn getInteger(values: ArgumentValues&, name: const u8[:]) -> i64 {
-    let argument = values.get(name);
+    let argument = ::get(values, name);
     if !argument { abort("unknown argument name"); }
     assert(argument);
     if argument.valueType != ArgumentType.integer {
@@ -230,9 +240,43 @@ fn getInteger(values: ArgumentValues&, name: const u8[:]) -> i64 {
     argument.integer
 }
 
+// Return the recorded text of a custom argument by name.
+fn getCustomText(values: ArgumentValues&, name: const u8[:]) -> const u8[:] {
+    let argument = ::get(values, name);
+    if !argument { abort("unknown argument name"); }
+    assert(argument);
+    if argument.valueType != ArgumentType.custom {
+        abort("argument is not custom");
+    }
+    argument.text
+}
+
+// Return a parsed argument by name. Built-in types are read directly; a custom
+// type is converted from its recorded text by a global
+// `fn parse(const u8[:]) -> T`.
+fn get<T>(values: ArgumentValues&, name: const u8[:]) -> T {
+    const if same<T, const u8[:]> { return getText(values, name); }
+    else const if same<T, bool> { return getBoolean(values, name); }
+    else const if same<T, i64> { return getInteger(values, name); }
+    else { return ::parse(getCustomText(values, name)); }
+}
+
+// Return a parsed argument by name, converting a custom value with `parser`.
+// The function value is passed after the named arguments:
+// `get<CustomType>(values, "name", parseCustom)`.
+fn get<T, F: fn(const u8[:]) -> T>(
+    values: ArgumentValues&,
+    name:   const u8[:],
+) -> T {
+    const if same<T, const u8[:]> { return getText(values, name); }
+    else const if same<T, bool> { return getBoolean(values, name); }
+    else const if same<T, i64> { return getInteger(values, name); }
+    else { return F(getCustomText(values, name)); }
+}
+
 // Whether the argument was explicitly present in the input.
 fn isProvided(values: ArgumentValues&, name: const u8[:]) -> bool {
-    let argument = values.get(name);
+    let argument = ::get(values, name);
     if !argument { abort("unknown argument name"); }
     assert(argument);
     argument.provided
