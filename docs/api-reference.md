@@ -95,10 +95,9 @@ The built-in value types are `const u8[:]`, `bool` (`true` or `false`), and
 - `isProvided(values, name)` reports whether the value was explicitly
   supplied, even if it has a default.
 
-The older `getText`, `getBoolean`, and `getInteger` accessors remain available
-for the built-in types. All accessors fail for an unknown name; the built-in
-typed accessors also fail when the stored value does not match the requested
-type. Commands without arguments use `arguments([])` to create an empty schema.
+All accessors fail for an unknown name, and the typed accessors fail when the
+stored text cannot be converted. Commands without arguments use `arguments([])`
+to create an empty schema.
 
 ### Custom argument types
 

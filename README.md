@@ -149,10 +149,9 @@ so it is not read as a description:
 `flag(name, desc?)` declares a boolean flag that defaults to `false`.
 Handlers read values with `get<T>(args, name)`: use `get<const u8[:]>`,
 `get<bool>`, or `get<i64>` for the built-in types, and check explicit
-presence with `isProvided(args, name)`. The older `getText`, `getBoolean`,
-and `getInteger` accessors remain available. All accessors fail for unknown
-names; typed built-in accessors also fail when the stored value has the wrong
-type. Value options and positionals without defaults are required. Use
+presence with `isProvided(args, name)`. Accessors fail for unknown names, and
+the typed accessors fail when the stored text cannot be converted.
+Value options and positionals without defaults are required. Use
 `arguments([])` for commands with no arguments.
 
 ### Custom argument types

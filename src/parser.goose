@@ -375,7 +375,7 @@ fn validateParsedArguments() -> bool {
             return fail(link, "Wrong argument kind for --", parsed.name);
         }
         if parsed.kind == ArgumentKind.option
-            && !validArgumentValue(argument.valueType, parsed.value) {
+            && !validArgumentValue(argument, parsed.value) {
             return fail(link, "Invalid value for --", argument.name);
         }
     }
@@ -393,7 +393,7 @@ fn validateParsedArguments() -> bool {
             return fail(link, "Positional index outside command schema");
         }
         let argument = link._arguments[parsed.argument];
-        if !validArgumentValue(argument.valueType, parsed.value) {
+        if !validArgumentValue(argument, parsed.value) {
             return fail(link, "Invalid value for positional: ", argument.name);
         }
     }

@@ -31,17 +31,9 @@ fn makeArguments(command: Command&, schema: ArgumentSchema) -> ArgumentValues {
             assert(parsed);
             value.provided = true;
             if argument.kind == ArgumentKind.flag {
-                value.boolean = true;
-            } else if argument.valueType == ArgumentType.text {
-                value.text = parsed;
-            } else if argument.valueType == ArgumentType.boolean {
-                value.boolean = parsed == "true";
-            } else if argument.valueType == ArgumentType.integer {
-                value.integer = parseInteger(parsed).value;
-            } else if argument.valueType == ArgumentType.custom {
-                value.text = parsed;
+                value.text = "true";
             } else {
-                abort("unsupported argument type");
+                value.text = parsed;
             }
         }
         values.insert(argument.name, value);

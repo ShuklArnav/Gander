@@ -56,10 +56,9 @@ description. The built-in types are `const u8[:]`, `bool`, and `i64`. Handlers
 take `ArgumentValues` and read values by name with `get<T>`: use
 `get<const u8[:]>`, `get<bool>`, or `get<i64>` for built-in values, and
 `get<T>` for a custom type. Use `isProvided` to distinguish explicit values
-from defaults. The older `getText`, `getBoolean`, and `getInteger` accessors
-remain available. All accessors fail for unknown names; the built-in typed
-accessors also fail on type mismatches. For a command without arguments, declare
-`arguments: ArgumentSchema = arguments([])`.
+from defaults. All accessors fail for unknown names, and the typed accessors
+fail when the stored text cannot be converted. For a command without arguments,
+declare `arguments: ArgumentSchema = arguments([])`.
 
 Custom types are converted from the recorded text by a global
 `fn parse(const u8[:]) -> T` when read with the two-argument `get<T>`. Pass a

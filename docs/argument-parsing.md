@@ -58,10 +58,9 @@ values as an `ArgumentValues` dictionary. Read converted values by name with
 `get<T>(values, name)`: `get<const u8[:]>`, `get<bool>`, and `get<i64>` cover
 the built-in types, while any other `T` is a custom type converted from the
 recorded text. `isProvided(values, name)` indicates explicit presence,
-including when a value has a default. The older `getText`, `getBoolean`, and
-`getInteger` accessors remain available. All accessors fail for an unknown
-name; the built-in typed accessors also fail when the stored type does not
-match. If a value option or positional has no default, it is required.
+including when a value has a default. All accessors fail for an unknown name,
+and the typed accessors fail when the stored text cannot be converted. If a
+value option or positional has no default, it is required.
 Commands with no arguments use `gander::arguments([])`.
 
 ## Custom argument types

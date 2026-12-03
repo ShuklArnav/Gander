@@ -56,13 +56,12 @@ fn exec(_: CLI.serve, values: ArgumentValues) {
 ```
 
 Use `get<T>` to read a converted value and `isProvided` to check whether it was
-explicitly supplied. The built-in types are `const u8[:]`, `bool`, and `i64`;
-the older `getText`, `getBoolean`, and `getInteger` accessors remain available.
+explicitly supplied. The built-in types are `const u8[:]`, `bool`, and `i64`.
 Any other `T` is a custom type converted from the recorded text by a global
 `fn parse(const u8[:]) -> T`, or by the function value passed as a third
-argument: `get<T>(values, name, parser)`. All accessors fail for unknown names;
-the built-in typed accessors also fail on type mismatches. Record a selected
-group command even if no child is selected; its callback still runs.
+argument: `get<T>(values, name, parser)`. All accessors fail for unknown names,
+and the typed accessors fail when the stored text cannot be converted. Record a
+selected group command even if no child is selected; its callback still runs.
 
 If a custom parser returns `false` and does not set an error, Gander reports
 `Argument parsing failed`.
