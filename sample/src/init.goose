@@ -14,11 +14,6 @@ enum CLI {
         const arguments: ArgumentSchema = arguments([]),
         const commands:  TaskCommands,
     },
-    test {
-        const shortdesc: u8[:]          = "Run integrated tests",
-        const desc:      u8[:]          = "Run three tests to display this tool's functioning.",
-        const arguments: ArgumentSchema = arguments([]),
-    },
 }
 
 fn exec(args) {

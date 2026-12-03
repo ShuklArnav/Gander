@@ -4,14 +4,12 @@ import gander from "..";
 
 import .src.init;
 
-var root: gander::Command?;
+fn main() {
+    let cli .= gander::CLI<CLI>(
+        "work",
+        "A small project and task manager CLI",
+    );
 
-fn exec(_: CLI.test, _args: ArgumentValues) {
-    guard root else { print("\x1b[31m", "Internal Error", "\x1b[0m") };
-    root.test();
-}
-
-fn test(cli: gander::Command&) {
     print("\x1b[31m", "Test 1", "\x1b[0m");
     cli.run<CLI>([
         "work",
@@ -39,13 +37,4 @@ fn test(cli: gander::Command&) {
     cli.run<CLI>(["work", "project", "--help"]);
     print("\x1b[31m", "Test 4", "\x1b[0m");
     cli.run<CLI>(["work", "project", "create", "--private"]);
-}
-
-fn main() {
-    let cli .= gander::CLI<CLI>(
-        "work",
-        "A small project and task manager CLI",
-    );
-    root .= cli;
-    cli.run<CLI>();
 }
