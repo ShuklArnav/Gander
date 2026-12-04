@@ -4,7 +4,7 @@ Import Gander, declare an enum for the root command, and use enum fields to
 describe nested commands and arguments.
 
 ```goose
-import gander from "https://github.com/ShuklArnav/Gander@v1.0.1";
+import gander from "https://github.com/ShuklArnav/Gander@latest";
 
 enum CLI {
     serve {
