@@ -4,6 +4,9 @@ Gander is a small CLI library for the [Goose](https://github.com/aardappel/goose
 programming language. It builds a command tree from Goose enums and dispatches
 matching `exec` overloads for the root command and selected subcommands.
 
+> **Note:** Gander's API is unstable until v2.0.0. Breaking changes may land in
+> any release before then.
+
 ## Features
 
 - Define commands and nested subcommands with enum variants and fields.
