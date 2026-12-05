@@ -2,7 +2,7 @@ enum ProjectCommands {
     list {
         const shortdesc: u8[:] = "List projects",
         const desc:      u8[:] = "Show active projects, with optional owner and archived filters.",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             option<const u8[:]>("owner", "", "Only show projects owned by this user"),
             flag("all", "Include archived projects"),
         ]),
@@ -10,7 +10,7 @@ enum ProjectCommands {
     create {
         const shortdesc: u8[:] = "Create a project",
         const desc:      u8[:] = "Create a project record with an optional owner and visibility.",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<const u8[:]>("name", "Human-readable project name"),
             option<const u8[:]>("owner", "", "Project owner"),
             option<const u8[:]>("template", "", "Name of a project template"),
@@ -20,14 +20,14 @@ enum ProjectCommands {
     show {
         const shortdesc: u8[:] = "Show a project",
         const desc:      u8[:] = "Display a project's summary and current status.",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<const u8[:]>("project", "Project slug or identifier"),
         ]),
     },
     archive {
         const shortdesc: u8[:] = "Archive a project",
         const desc:      u8[:] = "Preview archiving a project; this sample does not change stored data.",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<const u8[:]>("project", "Project slug or identifier"),
             flag("force", "Confirm the archive action"),
         ]),
@@ -39,7 +39,7 @@ fn exec(_: ProjectCommands.list, args: ArgumentValues) {
         "List projects: owner=",
         gander::get<const u8[:]>(args, "owner"),
         " includeArchived=",
-        gander::get<bool>(args, "all"),
+        args.get<bool>("all"),
     )
 }
 
@@ -54,7 +54,7 @@ fn exec(_: ProjectCommands.create, args: ArgumentValues) {
         " template=",
         gander::get<const u8[:]>(args, "template"),
         " private=",
-        gander::get<bool>(args, "private"),
+        args.get<bool>("private"),
         " positionalProvided=",
         gander::isProvided(args, "name"),
     )
@@ -68,6 +68,6 @@ fn exec(_: ProjectCommands.archive, args: ArgumentValues) {
         "Preview archive: project=",
         gander::get<const u8[:]>(args, "project"),
         " confirmed=",
-        gander::get<bool>(args, "force"),
+        args.get<bool>("force"),
     )
 }

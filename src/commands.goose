@@ -88,7 +88,7 @@ recursive fn command<T>(com: Command&) -> Command& {
         let child .= make(NAME, shortdesc, desc);
         const for <PROP, ACCESSOR> in fields<VARIANT> {
             const if PROP == "arguments" {
-                addArgumentsSchema(child, variant.ACCESSOR);
+                addArguments(child, variant.ACCESSOR);
             } else const if PROP == "commands" {
                 addCommands(child, variant.ACCESSOR);
             }
@@ -131,8 +131,8 @@ fn appendArgument(command: Command&, argument: Argument) {
     }
 }
 
-fn addArgumentsSchema(command: Command&, schema: ArgumentSchema) {
-    for argument in schema.items {
+fn addArguments(command: Command&, args: Argument[:]) {
+    for argument in args {
         appendArgument(command, argument);
     }
 }

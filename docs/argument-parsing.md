@@ -18,19 +18,19 @@ cli.run<CLI>([
 ]);
 ```
 
-`ArgumentSchema` is a fixed-size view over a declaration-order argument list.
-Resolved handler values are a name-keyed dictionary.
+`arguments([ ... ])` returns a declaration-order `Argument[:]` list. Resolved
+handler values are a name-keyed dictionary.
 
 ## Declaring arguments
 
 Declare each command's arguments in its `arguments` field. `arguments` checks
-the declarations, copies them into pooled storage, and returns an
-`ArgumentSchema` view:
+the declarations, copies them into pooled storage, and returns a
+declaration-order `Argument[:]`:
 
 ```goose
 enum CLI {
     serve {
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<const u8[:]>("input"),
             option<i64>("port", "Listening port"),
             flag("verbose"),
@@ -40,8 +40,8 @@ enum CLI {
 
 fn exec(_: CLI.serve, args: ArgumentValues) {
     print(gander::get<const u8[:]>(args, "input"), " ",
-        gander::get<i64>(args, "port"), " ",
-        gander::get<bool>(args, "verbose"));
+        args.get<i64>("port"), " ",
+        args.get<bool>("verbose"));
 }
 ```
 
@@ -82,14 +82,14 @@ fn parse(text: const u8[:]) -> Endpoint {
 
 enum CLI {
     connect {
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<Endpoint>("endpoint", "HOST:PORT"),
         ]),
     },
 }
 
 fn exec(_: CLI.connect, args: ArgumentValues) {
-    let endpoint = gander::get<Endpoint>(args, "endpoint");
+    let endpoint = args.get<Endpoint>("endpoint");
     print(endpoint.host, ":", endpoint.port);
 }
 ```

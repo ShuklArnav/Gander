@@ -25,7 +25,7 @@ The only requirement is Goose v2026.4 (runtime dce889723a23) or later.
 
 Create a Goose program that imports Gander, describes the command tree
 with enums, and defines an overload for every value that should execute.
-Command variants declare arguments by name in an `ArgumentSchema`:
+Command variants declare arguments by name in an `Argument[:]` list:
 
 ```goose
 import gander from "https://github.com/ShuklArnav/Gander@latest";
@@ -34,7 +34,7 @@ enum CLI {
     hello {
         const shortdesc: u8[:] = "Print a greeting",
         const desc:      u8[:] = "",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<const u8[:]>("name", "world", ""),
             flag("loud"),
         ]),
@@ -44,7 +44,7 @@ enum CLI {
 fn exec(args) {}
 fn exec(_: CLI.hello, args: ArgumentValues) {
     print("Hello ", gander::get<const u8[:]>(args, "name"), "!");
-    if gander::get<bool>(args, "loud") {
+    if args.get<bool>("loud") {
         print("Hello loudly!");
     }
 }
@@ -55,8 +55,8 @@ fn main() {
 }
 ```
 
-`ArgumentSchema` is a fixed-size view over declaration-order argument
-declarations. `ArgumentValues` is the dictionary passed to handlers.
+`arguments([ ... ])` returns a declaration-order `Argument[:]` list.
+`ArgumentValues` is the dictionary passed to handlers.
 
 `run<T>(command)` uses Gander's default parser, which reads the process
 arguments; `run<T>(command, args)` accepts an explicit argument list. To
@@ -105,7 +105,7 @@ enum CLI {
     serve {
         const shortdesc: u8[:] = "Start the server",
         const desc:      u8[:] = "Start the development server",
-        const arguments: ArgumentSchema = arguments([]),
+        const arguments: Argument[:] = arguments([]),
         const commands:  ServerCommands,
     },
 }
@@ -114,7 +114,7 @@ enum ServerCommands {
     start {
         const shortdesc: u8[:] = "Start",
         const desc:      u8[:] = "",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<const u8[:]>("config"),
             option<i64>("port", 8080, "Listen on this port"),
         ]),
@@ -122,7 +122,7 @@ enum ServerCommands {
     stop {
         const shortdesc: u8[:] = "Stop",
         const desc:      u8[:] = "",
-        const arguments: ArgumentSchema = arguments([]),
+        const arguments: Argument[:] = arguments([]),
     },
 }
 
@@ -130,20 +130,20 @@ fn exec(args) {}
 fn exec(_: CLI.serve, _args: ArgumentValues) {}
 fn exec(_: ServerCommands.start, args: ArgumentValues) {
     print("Serving ", gander::get<const u8[:]>(args, "config"), " on ",
-        gander::get<i64>(args, "port"));
+        args.get<i64>("port"));
 }
 fn exec(_: ServerCommands.stop, _args: ArgumentValues) {}
 ```
 
 - `shortdesc` and `desc` control command help text.
 - `commands` names a nested enum type.
-- `arguments` is an `ArgumentSchema` built from named argument declarations.
+- `arguments` is an `Argument[:]` list built from named argument declarations.
 - Variant names become command names without additional conversion.
 
-`ArgumentSchema` is a fixed-size view over a declaration-order argument list;
-`arguments([ ... ])` validates duplicate names, copies the declarations into
-pooled storage, and exposes `count` and `items`. `ArgumentValues` is the
-handler's name-keyed dictionary. Positional declarations retain their order. Use
+`arguments([ ... ])` returns a declaration-order `Argument[:]`; it validates
+duplicate names and copies the declarations into pooled storage. `ArgumentValues`
+is the handler's name-keyed dictionary. Positional declarations retain their
+order. Use
 `positional<T>(name, desc?)` and `option<T>(name, desc?)` for required values,
 and the `positional<T>(name, value, desc?)` and `option<T>(name, value, desc?)`
 overloads for values with defaults. A text default uses the three-argument form
@@ -179,14 +179,14 @@ fn parse(text: const u8[:]) -> Endpoint {
 
 enum CLI {
     connect {
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<Endpoint>("endpoint", "HOST:PORT"),
         ]),
     },
 }
 
 fn exec(_: CLI.connect, args: ArgumentValues) {
-    let endpoint = gander::get<Endpoint>(args, "endpoint");
+    let endpoint = args.get<Endpoint>("endpoint");
     print(endpoint.host, ":", endpoint.port);
 }
 ```
@@ -247,7 +247,7 @@ gander.goose        Public package entry point
 src/
     init.goose      Namespace bootstrap and public reexports
     model.goose     Core types, pools, and command links
-    arguments.goose Argument declarations, schemas, and value accessors
+    arguments.goose Argument declarations and value accessors
     commands.goose  Command-tree construction from enum reflection
     parser.goose    Parse state, default parser, and validation
     help.goose      Help formatting

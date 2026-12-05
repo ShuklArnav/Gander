@@ -39,7 +39,7 @@ enum CLI {
     point {
         const shortdesc: u8[:] = "Parse a point",
         const desc:      u8[:] = "Accepts an x:y pair",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<Point>("point", "Point as x:y"),
             option<const u8[:]>("label", "", "Point label"),
             option<i64>("scale", 1, "Scale factor"),
@@ -49,7 +49,7 @@ enum CLI {
     level {
         const shortdesc: u8[:] = "Read a level",
         const desc:      u8[:] = "Accepts an integer level",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<Level>("level", Level { 2 }, "Level number"),
         ]),
     },
@@ -57,7 +57,7 @@ enum CLI {
 
 fn exec(args) { print("root") }
 fn exec(_: CLI.point, args: ArgumentValues) {
-    let point = gander::get<Point>(args, "point");
+    let point = args.get<Point>("point");
     print(
         "point: ",
         point.x,
@@ -66,9 +66,9 @@ fn exec(_: CLI.point, args: ArgumentValues) {
         " label=",
         gander::get<const u8[:]>(args, "label"),
         " scale=",
-        gander::get<i64>(args, "scale"),
+        args.get<i64>("scale"),
         " verbose=",
-        gander::get<bool>(args, "verbose"),
+        args.get<bool>("verbose"),
     );
 }
 fn exec(_: CLI.level, args: ArgumentValues) {

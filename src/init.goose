@@ -18,7 +18,7 @@ import .run;
 /* Reexports */
 /*************/
 
-type ArgumentSchema = gander::ArgumentSchema;
+type Argument = gander::Argument;
 
 fn option<T>(
     name: const u8[:],
@@ -57,6 +57,17 @@ fn positional<T>(
     gander::positional<T>(name, value, desc)
 }
 
-fn arguments(specs: gander::Argument[:]) -> gander::ArgumentSchema {
-    gander::arguments(specs)
+fn arguments(args: gander::Argument[:]) -> gander::Argument[:] {
+    gander::arguments(args)
+}
+
+fn get<T>(values: ArgumentValues&, name: const u8[:]) -> T {
+    gander::get<T>(values, name)
+}
+
+fn get<T, F: fn(const u8[:]) -> T>(
+    values: ArgumentValues&,
+    name:   const u8[:],
+) -> T {
+    gander::get<T>(values, name, F)
 }

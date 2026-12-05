@@ -6,17 +6,17 @@ namespace gander;
 /* Argument declarations  */
 /**************************/
 
-// A pool where argument schemas live.
-var argumentSchemaPool = slice_pool<Argument> {};
+// A pool where declared argument lists live.
+var argumentListPool = slice_pool<Argument> {};
 
-// Backing storage for schema strings. Schemas are built once, so this is
-// append-only.
-var schemaTextStorage: u8[>..] = [];
+// Backing storage for declared argument strings. Lists are built once, so this
+// is append-only.
+var argumentTextStorage: u8[>..] = [];
 
-fn persistSchemaText(value: const u8[:]) -> const u8[:] {
-    let start = schemaTextStorage.len;
-    schemaTextStorage.append(value);
-    schemaTextStorage[start..]
+fn persistArgumentText(value: const u8[:]) -> const u8[:] {
+    let start = argumentTextStorage.len;
+    argumentTextStorage.append(value);
+    argumentTextStorage[start..]
 }
 
 fn argumentTypeName<T>() -> const u8[:] {
@@ -39,7 +39,7 @@ fn makeArgument<T>(
         // Defaults are stored as text and converted again when the handler
         // reads the value. Persist immediately so the slice stays valid after
         // the temporary `str` buffer dies.
-        if hasDefault { defaultText = persistSchemaText(str(value)); }
+        if hasDefault { defaultText = persistArgumentText(str(value)); }
     }
     Argument {
         name,
@@ -99,24 +99,26 @@ fn flag(
     makeArgument<bool>(name, ArgumentKind.flag, false, true, desc)
 }
 
-// Build a fixed-size argument schema from declarations. Declaration order is
-// preserved and also defines positional order.
-fn arguments(specs: Argument[:]) -> ArgumentSchema {
-    for i in 0..specs.len {
+// Build an argument list from declarations. Declaration order is preserved and
+// also defines positional order. Names are checked for duplicates, and the text
+// is copied into pooled storage so the list stays valid.
+fn arguments(args: Argument[:]) -> Argument[:] {
+    for i in 0..args.len {
         for j in 0..i {
-            if specs[i].name == specs[j].name {
-                abort("argument names must be unique");
+            if args[i].name == args[j].name {
+                print("argument names must be unique");
+                assert(false)
             }
         }
     }
 
-    let items = argumentSchemaPool.alloc_slice(specs.len);
-    for i in 0..specs.len {
-        let input = specs[i];
-        let name = persistSchemaText(input.name);
-        let desc = persistSchemaText(input.desc);
-        let typeName = persistSchemaText(input.typeName);
-        let defaultText = persistSchemaText(input.defaultText);
+    let items = argumentListPool.alloc_slice(args.len);
+    for i in 0..args.len {
+        let input = args[i];
+        let name = persistArgumentText(input.name);
+        let desc = persistArgumentText(input.desc);
+        let typeName = persistArgumentText(input.typeName);
+        let defaultText = persistArgumentText(input.defaultText);
         items[i] = Argument {
             name,
             desc,
@@ -127,7 +129,7 @@ fn arguments(specs: Argument[:]) -> ArgumentSchema {
             input.required,
         };
     }
-    ArgumentSchema { specs.len, items }
+    items
 }
 
 /**********************/

@@ -4,7 +4,7 @@ enum CLI {
     serve {
         const shortdesc: u8[:] = "Serve a directory",
         const desc:      u8[:] = "",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<const u8[:]>("input"),
             positional<i64>("count", 1),
             flag("verbose", "Enable verbose output"),
@@ -21,17 +21,17 @@ fn exec(_: CLI.serve, args: ArgumentValues) {
         "serve: ",
         gander::isProvided(args, "verbose"),
         " ",
-        gander::get<bool>(args, "verbose"),
+        args.get<bool>("verbose"),
         " ",
-        gander::get<i64>(args, "port"),
+        args.get<i64>("port"),
         " ",
-        gander::get<bool>(args, "enabled"),
+        args.get<bool>("enabled"),
         " ",
         gander::get<const u8[:]>(args, "output"),
         " ",
         gander::get<const u8[:]>(args, "input"),
         " ",
-        gander::get<i64>(args, "count"),
+        args.get<i64>("count"),
         " ",
         gander::isProvided(args, "count"),
     )

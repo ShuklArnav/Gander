@@ -4,16 +4,16 @@ enum CLI {
     command1 {
         const shortdesc: u8[:] = "",
         const desc:      u8[:] = "",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             option<i64>("some"),
             positional<const u8[:]>("scope", "default", ""),
         ]),
         const commands: Command1,
     },
     command2 {
-        const shortdesc: u8[:]          = "",
-        const desc:      u8[:]          = "",
-        const arguments: ArgumentSchema = arguments([]),
+        const shortdesc: u8[:]       = "",
+        const desc:      u8[:]       = "",
+        const arguments: Argument[:] = arguments([]),
         const commands:  Command2,
     },
 }
@@ -22,25 +22,25 @@ enum Command1 {
     subcommand1 {
         const shortdesc: u8[:] = "",
         const desc:      u8[:] = "",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<const u8[:]>("Some"),
         ]),
     },
     subcommand2 {
-        const arguments: ArgumentSchema = arguments([]),
+        const arguments: Argument[:] = arguments([]),
     },
 }
 
 enum Command2 {
     subcommand1 {
-        const shortdesc: u8[:]          = "",
-        const desc:      u8[:]          = "",
-        const arguments: ArgumentSchema = arguments([]),
+        const shortdesc: u8[:]       = "",
+        const desc:      u8[:]       = "",
+        const arguments: Argument[:] = arguments([]),
     },
     subcommand2 {
-        const shortdesc: u8[:]          = "",
-        const desc:      u8[:]          = "",
-        const arguments: ArgumentSchema = arguments([]),
+        const shortdesc: u8[:]       = "",
+        const desc:      u8[:]       = "",
+        const arguments: Argument[:] = arguments([]),
     },
 }
 
@@ -48,7 +48,7 @@ fn exec(args) { print("Running `goose`") }
 fn exec(_: CLI.command1, args: ArgumentValues) {
     print(
         "Running `goose command1` with --some=",
-        gander::get<i64>(args, "some"),
+        args.get<i64>("some"),
         " scope=",
         gander::get<const u8[:]>(args, "scope"),
     )

@@ -6,12 +6,12 @@ namespace gander;
 /* Argument resolution */
 /***********************/
 
-fn makeArguments(command: Command&, schema: ArgumentSchema) -> ArgumentValues {
+fn makeArguments(command: Command&, args: Argument[:]) -> ArgumentValues {
     var values: ArgumentValues = dictionary<const u8[:], ArgumentValue> {};
-    values.reserve(schema.count);
+    values.reserve(args.len);
 
     var parsedValues = dictionary<i64, const u8[:]> {};
-    parsedValues.reserve(schema.count);
+    parsedValues.reserve(args.len);
     for parsed in parseState.options[parseState.optionsStart..] {
         if sameCommand(parsed.command, command) && parsed.argument >= 0 {
             parsedValues.insert(parsed.argument, parsed.value);
@@ -23,8 +23,8 @@ fn makeArguments(command: Command&, schema: ArgumentSchema) -> ArgumentValues {
         }
     }
 
-    for index in 0..schema.items.len {
-        let argument = schema.items[index];
+    for index in 0..args.len {
+        let argument = args[index];
         var value = defaultValue(argument);
         let parsed = ::get(parsedValues, index);
         if parsed {

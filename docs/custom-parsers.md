@@ -25,7 +25,7 @@ lists:
 cli.run<CLI>(["tool", "serve", "--port=8080", "public"], customParser);
 ```
 
-`ArgumentSchema` is a fixed-size view over a declaration-order argument list;
+`arguments([ ... ])` returns a declaration-order `Argument[:]` list;
 `ArgumentValues` remains the name-keyed dictionary passed to handlers.
 
 ## Parser state
@@ -66,7 +66,7 @@ selected group command even if no child is selected; its callback still runs.
 If a custom parser returns `false` and does not set an error, Gander reports
 `Argument parsing failed`.
 
-The raw parser helpers do not bypass the command's schema: recorded options
+The raw parser helpers do not bypass the declared arguments: recorded options
 and flags must be declared with the matching kind, recorded positionals must
 be within the declared range, and each argument record must belong to a
 selected command. Required values must be recorded, and values are converted

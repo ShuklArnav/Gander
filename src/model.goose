@@ -25,13 +25,6 @@ struct Argument {
     required:    bool,
 }
 
-// A fixed-size view of a command's argument declarations, in declaration
-// order. `count` is the number of live entries.
-struct ArgumentSchema {
-    count: i64         = 0,
-    items: Argument[:] = [],
-}
-
 // A resolved argument value passed to command handlers. Values are stored as
 // text; `get<T>` converts them to the declared type.
 struct ArgumentValue {

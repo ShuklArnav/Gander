@@ -387,10 +387,10 @@ fn validateParsedArguments() -> bool {
             return fail(link, "Argument recorded for an unselected command");
         }
         if parsed.index < 0 || parsed.index >= link._positionals.len {
-            return fail(link, "Positional index outside command schema");
+            return fail(link, "Positional index outside declared arguments");
         }
         if parsed.argument < 0 {
-            return fail(link, "Positional index outside command schema");
+            return fail(link, "Positional index outside declared arguments");
         }
         let argument = link._arguments[parsed.argument];
         if !validArgumentValue(argument, parsed.value) {

@@ -2,7 +2,7 @@ enum TaskCommands {
     list {
         const shortdesc: u8[:] = "List tasks",
         const desc:      u8[:] = "Filter tasks by project and status.",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             option<const u8[:]>("project", "", "Only show tasks for this project"),
             option<const u8[:]>("status", "", "Filter by open, blocked, or completed"),
             flag("include-completed", "Include completed tasks"),
@@ -11,7 +11,7 @@ enum TaskCommands {
     add {
         const shortdesc: u8[:] = "Add a task",
         const desc:      u8[:] = "Add a task to a project with an optional priority and due date.",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<const u8[:]>("title", "Task title"),
             option<const u8[:]>("project", "", "Project slug or identifier"),
             option<const u8[:]>("priority", "", "Task priority"),
@@ -22,7 +22,7 @@ enum TaskCommands {
     complete {
         const shortdesc: u8[:] = "Complete a task",
         const desc:      u8[:] = "Preview completion of a task with an optional completion note.",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<const u8[:]>("task", "Task identifier"),
             option<const u8[:]>("note", "", "Short completion note"),
             flag("quiet", "Suppress notifications in a real implementation"),
@@ -37,7 +37,7 @@ fn exec(_: TaskCommands.list, args: ArgumentValues) {
         " status=",
         gander::get<const u8[:]>(args, "status"),
         " includeCompleted=",
-        gander::get<bool>(args, "include-completed"),
+        args.get<bool>("include-completed"),
     )
 }
 
@@ -52,7 +52,7 @@ fn exec(_: TaskCommands.add, args: ArgumentValues) {
         " due=",
         gander::get<const u8[:]>(args, "due"),
         " blocked=",
-        gander::get<bool>(args, "blocked"),
+        args.get<bool>("blocked"),
     )
 }
 
@@ -63,6 +63,6 @@ fn exec(_: TaskCommands.complete, args: ArgumentValues) {
         " note=",
         gander::get<const u8[:]>(args, "note"),
         " quiet=",
-        gander::get<bool>(args, "quiet"),
+        args.get<bool>("quiet"),
     )
 }

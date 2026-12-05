@@ -6,9 +6,9 @@
 
 Creates the root command and builds its nested command tree by reflecting over
 enum variant fields. Every command variant must declare an `arguments` field
-of type `ArgumentSchema`; use `arguments([])` when it takes no arguments.
-`ArgumentSchema` is a fixed-size view over declaration-order argument
-declarations; handler values are separate `ArgumentValues` dictionaries.
+of type `Argument[:]`; use `arguments([])` when it takes no arguments.
+`arguments([ ... ])` returns a declaration-order `Argument[:]` list; handler
+values are separate `ArgumentValues` dictionaries.
 
 ```goose
 let cli .= gander::CLI<CLI>("my-tool", "Example CLI");
@@ -20,14 +20,14 @@ Adds a subcommand to an existing command.
 
 ## Command metadata
 
-Each command's `arguments` field is an `ArgumentSchema`: a fixed-size view
-over a declaration-order argument list. Use `arguments` to build one from
-declaration helpers; declaration order also sets positional order:
+Each command's `arguments` field is a declaration-order `Argument[:]` list.
+Use `arguments` to build one from declaration helpers; declaration order also
+sets positional order:
 
 ```goose
 enum CLI {
     serve {
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<const u8[:]>("input"),
             option<i64>("port", 8080),
             flag("verbose"),
@@ -42,22 +42,21 @@ dictionary keyed by argument name:
 ```goose
 fn exec(_: CLI.serve, args: ArgumentValues) {
     print(gander::get<const u8[:]>(args, "input"), " ",
-        gander::get<i64>(args, "port"), " ",
-        gander::get<bool>(args, "verbose"));
+        args.get<i64>("port"), " ",
+        args.get<bool>("verbose"));
 }
 ```
 
 `Argument` is the uniform tagged declaration record returned by the helpers.
-`ArgumentSchema` contains a `count` and an `items` view of `Argument`
-declarations. It is not itself a dictionary and does not provide dictionary
-mutators. `ArgumentValues` is the name-keyed
+An argument list is an `Argument[:]`, not a dictionary, and does not provide
+dictionary mutators. `ArgumentValues` is the name-keyed
 `dictionary<const u8[:], ArgumentValue>` passed to handlers.
 
-### `arguments(specs)`
+### `arguments(args)`
 
-Builds an `ArgumentSchema` from an array of `Argument` declarations. It rejects
-duplicate names, copies the declarations into pooled storage, and returns a
-fixed-size view. Positional arguments retain their declaration order.
+Builds a declaration-order `Argument[:]` from an array of `Argument`
+declarations. It rejects duplicate names and copies the declarations into
+pooled storage. Positional arguments retain their declaration order.
 
 ### `positional<T>(name, desc?)`
 
@@ -97,7 +96,7 @@ The built-in value types are `const u8[:]`, `bool` (`true` or `false`), and
 
 All accessors fail for an unknown name, and the typed accessors fail when the
 stored text cannot be converted. Commands without arguments use `arguments([])`
-to create an empty schema.
+to create an empty argument list.
 
 ### Custom argument types
 
@@ -117,7 +116,7 @@ fn parse(text: const u8[:]) -> Endpoint {
 
 enum CLI {
     connect {
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<Endpoint>("endpoint", "HOST:PORT"),
             option<Endpoint>("fallback", "HOST:PORT"),
         ]),
@@ -125,7 +124,7 @@ enum CLI {
 }
 
 fn exec(_: CLI.connect, args: ArgumentValues) {
-    let endpoint = gander::get<Endpoint>(args, "endpoint");
+    let endpoint = args.get<Endpoint>("endpoint");
     print(endpoint.host, ":", endpoint.port);
 }
 ```

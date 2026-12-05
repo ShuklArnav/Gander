@@ -10,7 +10,7 @@ enum CLI {
     serve {
         const shortdesc: u8[:] = "Serve a directory",
         const desc:      u8[:] = "Start the local server",
-        const arguments: ArgumentSchema = arguments([
+        const arguments: Argument[:] = arguments([
             positional<const u8[:]>("directory"),
             flag("verbose"),
         ]),
@@ -23,7 +23,7 @@ fn exec(args) {
 
 fn exec(_: CLI.serve, args: ArgumentValues) {
     print("Serving ", gander::get<const u8[:]>(args, "directory"), " verbose=",
-        gander::get<bool>(args, "verbose"));
+        args.get<bool>("verbose"));
 }
 
 fn main() {
@@ -32,18 +32,16 @@ fn main() {
 }
 ```
 
-`ArgumentSchema` is a fixed-size view over declaration-order argument
-declarations. Handler values are passed separately as the `ArgumentValues`
-dictionary.
+`arguments([ ... ])` returns a declaration-order `Argument[:]` list. Handler
+values are passed separately as the `ArgumentValues` dictionary.
 
 ## Enum fields
 
 - `shortdesc` sets the short command description.
 - `desc` sets the long command description.
 - `commands` names an enum containing nested command variants.
-- `arguments` contains an `ArgumentSchema` view over a declaration-order
-  argument list built from declaration helpers. The order of declarations sets
-  positional order.
+- `arguments` contains a declaration-order `Argument[:]` list built from
+  declaration helpers. The order of declarations sets positional order.
 
 Variant names become command names without conversion.
 
@@ -58,7 +56,7 @@ take `ArgumentValues` and read values by name with `get<T>`: use
 `get<T>` for a custom type. Use `isProvided` to distinguish explicit values
 from defaults. All accessors fail for unknown names, and the typed accessors
 fail when the stored text cannot be converted. For a command without arguments,
-declare `arguments: ArgumentSchema = arguments([])`.
+declare `arguments: Argument[:] = arguments([])`.
 
 Custom types are converted from the recorded text by a global
 `fn parse(const u8[:]) -> T` when read with the two-argument `get<T>`. Pass a
@@ -74,7 +72,7 @@ enum CLI {
     project {
         const shortdesc: u8[:] = "",
         const desc:      u8[:] = "",
-        const arguments: ArgumentSchema = arguments([]),
+        const arguments: Argument[:] = arguments([]),
         const commands:  ProjectCommands,
     },
 }
@@ -83,7 +81,7 @@ enum ProjectCommands {
     start {
         const shortdesc: u8[:] = "Start a project",
         const desc:      u8[:] = "",
-        const arguments: ArgumentSchema = arguments([]),
+        const arguments: Argument[:] = arguments([]),
     },
 }
 
