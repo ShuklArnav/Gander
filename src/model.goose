@@ -14,14 +14,13 @@ enum ArgumentKind {
 
 // A single argument declaration. `typeName` is the declared value category
 // ("text", "bool", "i64", or "custom"), used to validate recorded input.
-// `defaultText` is the rendered default.
+// `defaultText` is the rendered default, used when `required` is false.
 struct Argument {
     const name: u8[:],
     const desc: u8[:],
     kind:        ArgumentKind,
     typeName:    const u8[:],
     defaultText: const u8[:],
-    hasDefault:  bool,
     required:    bool,
 }
 
