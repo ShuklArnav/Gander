@@ -26,7 +26,7 @@ struct Argument {
 }
 
 // A resolved argument value passed to command handlers. Values are stored as
-// text; `get<T>` converts them to the declared type.
+// text; `getArg<T>` converts them to the declared type.
 struct ArgumentValue {
     text:     const u8[:],
     provided: bool,
