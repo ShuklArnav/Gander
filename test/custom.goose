@@ -8,7 +8,7 @@ struct Point {
 
 // A custom type is converted by a global `parse` function when the handler
 // calls the two-argument form of `gander::getArg`.
-fn parse(text: const u8[:], _: Point) -> Point {
+fn validation::parse(text: const u8[:], _: Point) -> Point {
     let parts = split(text, ':');
     assert(parts.len == 2);
     let x, xOk = parse_int(parts[0]);
@@ -31,7 +31,7 @@ fn customParsers::parseLevel(text: const u8[:], _: Level) -> Level {
 
 // Custom defaults are stored through their text form, so a repr overload
 // makes the default parseable again.
-fn repr(level: Level) -> u8[>..] {
+fn validation::repr(level: Level) -> u8[>..] {
     str(level.value)
 }
 

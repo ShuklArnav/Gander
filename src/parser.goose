@@ -234,9 +234,7 @@ recursive fn parseCommand(
         }
 
         if optionsEnabled && token.len > 1 && token[0] == '-' {
-            let longOption = token.len > 2 && token[1] == '-';
-            var nameStart = 1;
-            if longOption { nameStart = 2; }
+            var nameStart = if token.len > 2 && token[1] == '-' { 2 } else { 1 };
 
             var equals = -1;
             var j = nameStart;

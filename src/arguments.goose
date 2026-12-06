@@ -59,7 +59,7 @@ fn makeDefaultArgument<T>(
         desc,
         kind,
         argumentTypeName(default<T>()),
-        persistArgumentText(repr(value)),
+        persistArgumentText(validation::repr(value)),
         false,
     }
 }
@@ -220,7 +220,7 @@ fn getArg<T, F: fn(const u8[:], T) -> T>(
 // Return a parsed argument by name. A global `parse` overload for `T` does
 // the conversion.
 fn getArg<T>(args: ArgumentValues&, name: const u8[:]) -> T {
-    getArg<T>(args, name, ::parse)
+    getArg<T>(args, name, validation::parse)
 }
 
 // Whether the argument was explicitly present in the input.
