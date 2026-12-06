@@ -41,7 +41,6 @@ fn makeRequiredArgument<T>(
         kind,
         argumentTypeName(default<T>()),
         "",
-        false,
         true,
     }
 }
@@ -61,7 +60,6 @@ fn makeDefaultArgument<T>(
         kind,
         argumentTypeName(default<T>()),
         persistArgumentText(repr(value)),
-        true,
         false,
     }
 }
@@ -139,7 +137,6 @@ fn arguments(args: Argument[:]) -> Argument[:] {
             input.kind,
             typeName,
             defaultText,
-            input.hasDefault,
             input.required,
         };
     }
