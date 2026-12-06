@@ -7,8 +7,8 @@ struct Point {
 }
 
 // A custom type is converted by a global `parse` function when the handler
-// calls the two-argument form of `gander::get`.
-fn parse(text: const u8[:]) -> Point {
+// calls the two-argument form of `gander::getArg`.
+fn parse(text: const u8[:], _: Point) -> Point {
     let parts = split(text, ':');
     assert(parts.len == 2);
     let x, xOk = parse_int(parts[0]);
@@ -22,17 +22,17 @@ struct Level {
 }
 
 // An explicit conversion function can have any name and replaces `parse` in
-// the three-argument form of `gander::get`.
-fn customParsers::parseLevel(text: const u8[:]) -> Level {
+// the three-argument form of `gander::getArg`.
+fn customParsers::parseLevel(text: const u8[:], _: Level) -> Level {
     let value, ok = parse_int(text);
     assert(ok);
     Level { value }
 }
 
-// Custom defaults are stored through their text form, so a format overload
+// Custom defaults are stored through their text form, so a repr overload
 // makes the default parseable again.
-fn format(out: u8[>..]&, level: Level) {
-    format(out, level.value);
+fn repr(level: Level) -> u8[>..] {
+    str(level.value)
 }
 
 enum CLI {
@@ -57,23 +57,24 @@ enum CLI {
 
 fn exec(args) { print("root") }
 fn exec(_: CLI.point, args: ArgumentValues) {
-    let point = args.get<Point>("point");
+    let point = args.getArg<Point>("point");
     print(
         "point: ",
         point.x,
         ",",
         point.y,
         " label=",
-        gander::get<const u8[:]>(args, "label"),
+        args.getArg<const u8[:]>("label"),
         " scale=",
-        args.get<i64>("scale"),
+        args.getArg<i64>("scale"),
         " verbose=",
-        args.get<bool>("verbose"),
+        args.getArg<bool>("verbose"),
     );
 }
+
 fn exec(_: CLI.level, args: ArgumentValues) {
-    let level = gander::get<Level>(args, "level", customParsers::parseLevel);
-    print("level: ", level.value, " provided=", gander::isProvided(args, "level"));
+    let level = args.getArg<Level>("level", customParsers::parseLevel);
+    print("level: ", level.value, " provided=", args.isProvided("level"));
 }
 
 fn main() {

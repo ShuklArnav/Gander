@@ -33,36 +33,36 @@ enum TaskCommands {
 fn exec(_: TaskCommands.list, args: ArgumentValues) {
     print(
         "List tasks: project=",
-        gander::get<const u8[:]>(args, "project"),
+        args.getArg<const u8[:]>("project"),
         " status=",
-        gander::get<const u8[:]>(args, "status"),
+        args.getArg<const u8[:]>("status"),
         " includeCompleted=",
-        args.get<bool>("include-completed"),
+        args.getArg<bool>("include-completed"),
     )
 }
 
 fn exec(_: TaskCommands.add, args: ArgumentValues) {
     print(
         "Add task: title=",
-        gander::get<const u8[:]>(args, "title"),
+        args.getArg<const u8[:]>("title"),
         " project=",
-        gander::get<const u8[:]>(args, "project"),
+        args.getArg<const u8[:]>("project"),
         " priority=",
-        gander::get<const u8[:]>(args, "priority"),
+        args.getArg<const u8[:]>("priority"),
         " due=",
-        gander::get<const u8[:]>(args, "due"),
+        args.getArg<const u8[:]>("due"),
         " blocked=",
-        args.get<bool>("blocked"),
+        args.getArg<bool>("blocked"),
     )
 }
 
 fn exec(_: TaskCommands.complete, args: ArgumentValues) {
     print(
         "Preview complete: task=",
-        gander::get<const u8[:]>(args, "task"),
+        args.getArg<const u8[:]>("task"),
         " note=",
-        gander::get<const u8[:]>(args, "note"),
+        args.getArg<const u8[:]>("note"),
         " quiet=",
-        args.get<bool>("quiet"),
+        args.getArg<bool>("quiet"),
     )
 }

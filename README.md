@@ -16,7 +16,7 @@ matching `exec` overloads for the root command and selected subcommands.
 - Dispatch through typed `exec` overloads that receive name-keyed argument values.
 - Declare required or defaulted text, integer, and boolean arguments.
 - Convert custom argument types with a parser function and read every value
-  through one generic `get<T>` accessor.
+  through one generic `getArg<T>` accessor.
 
 ## Requirements
 
@@ -44,8 +44,8 @@ enum CLI {
 
 fn exec(args) {}
 fn exec(_: CLI.hello, args: ArgumentValues) {
-    print("Hello ", gander::get<const u8[:]>(args, "name"), "!");
-    if args.get<bool>("loud") {
+    print("Hello ", args.getArg<const u8[:]>("name"), "!");
+    if args.getArg<bool>("loud") {
         print("Hello loudly!");
     }
 }
@@ -88,7 +88,7 @@ the variant's `ArgumentValues` dictionary:
 
 ```goose
 fn exec(_: CLI.hello, args: ArgumentValues) {
-    print(gander::get<const u8[:]>(args, "name"));
+    print(args.getArg<const u8[:]>("name"));
 }
 ```
 
@@ -130,8 +130,8 @@ enum ServerCommands {
 fn exec(args) {}
 fn exec(_: CLI.serve, _args: ArgumentValues) {}
 fn exec(_: ServerCommands.start, args: ArgumentValues) {
-    print("Serving ", gander::get<const u8[:]>(args, "config"), " on ",
-        args.get<i64>("port"));
+    print("Serving ", args.getArg<const u8[:]>("config"), " on ",
+        args.getArg<i64>("port"));
 }
 fn exec(_: ServerCommands.stop, _args: ArgumentValues) {}
 ```
@@ -151,8 +151,8 @@ overloads for values with defaults. A text default uses the three-argument form
 so it is not read as a description:
 `positional<const u8[:]>("name", "world", "")`.
 `flag(name, desc?)` declares a boolean flag that defaults to `false`.
-Handlers read values with `get<T>(args, name)`: use `get<const u8[:]>`,
-`get<bool>`, or `get<i64>` for the built-in types, and check explicit
+Handlers read values with `getArg<T>(args, name)`: use `getArg<const u8[:]>`,
+`getArg<bool>`, or `getArg<i64>` for the built-in types, and check explicit
 presence with `isProvided(args, name)`. Accessors fail for unknown names, and
 the typed accessors fail when the stored text cannot be converted.
 Value options and positionals without defaults are required. Use
@@ -161,8 +161,8 @@ Value options and positionals without defaults are required. Use
 ### Custom argument types
 
 Any other type can be used for a positional or value option. Convert the
-recorded text with a global `fn parse(const u8[:]) -> T` and read it through
-`get<T>`:
+recorded text with a global `fn parse(text: const u8[:], _: T) -> T` and read
+it through `getArg<T>`:
 
 ```goose
 import std;
@@ -172,7 +172,7 @@ struct Endpoint {
     port: i64,
 }
 
-fn parse(text: const u8[:]) -> Endpoint {
+fn parse(text: const u8[:], _: Endpoint) -> Endpoint {
     let parts = split(text, ':');
     let port, ok = parse_int(parts[1]);
     Endpoint { parts[0], port }
@@ -187,16 +187,17 @@ enum CLI {
 }
 
 fn exec(_: CLI.connect, args: ArgumentValues) {
-    let endpoint = args.get<Endpoint>("endpoint");
+    let endpoint = args.getArg<Endpoint>("endpoint");
     print(endpoint.host, ":", endpoint.port);
 }
 ```
 
 The parser can have any name when it is passed to the three-argument form:
-`get<Endpoint>(args, "endpoint", parseEndpoint)`. This is the general form and
-also works for parsers declared in a namespace. Custom defaults are stored
-through their text form, so define a `format` overload for a custom type whose
-default should parse back predictably.
+`getArg<Endpoint>(args, "endpoint", parseEndpoint)`. This is the general form
+and also works for parsers declared in a namespace. Custom defaults are stored
+through their text form, so define
+`fn repr(value: T) -> u8[>..]` for a custom type whose default should parse
+back predictably.
 
 A flag is written as `--name`; a value option accepts either `--name=value`
 or a value in the next token. `--` ends option parsing, and `-h`/`--help`
@@ -213,13 +214,7 @@ runs when no child is selected. `parseError` provides parse-error information.
 ## Running the example
 
 ```powershell
-goose check test/test.goose
-goose test/test.goose
-goose test/test.goose --debug
-goose check test/parse.goose
-goose test/parse.goose
-goose check test/custom.goose
-goose test/custom.goose
+python scripts/runTests.py
 ```
 
 The example runs a fixed argument sequence and prints each selected `exec`
@@ -234,12 +229,8 @@ Running `goose command1` with --some=7 scope=team-a
 Running `goose command1 subcommand1` with input.txt
 ```
 
-With `--help` or `-h` passed in a supported position, Gander prints the
-current command tree:
-
-```powershell
-goose test/test.goose
-```
+With `--help` or `-h` in the argument list passed to `run`, Gander prints the
+current command tree instead of calling the selected command callbacks.
 
 ## Project layout
 
@@ -249,6 +240,7 @@ src/
     init.goose      Namespace bootstrap and public reexports
     model.goose     Core types, pools, and command links
     arguments.goose Argument declarations and value accessors
+    defaults.goose  Default conversions for built-in argument types
     commands.goose  Command-tree construction from enum reflection
     parser.goose    Parse state, default parser, and validation
     help.goose      Help formatting
@@ -262,8 +254,8 @@ test/
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Changes to command construction,
-parsing, conversion, or dispatch should be typechecked and executed against all
-examples.
+parsing, conversion, or dispatch should be checked by running
+`python scripts/runTests.py`.
 
 ## License
 

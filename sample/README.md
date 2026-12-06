@@ -27,7 +27,7 @@ groups in different files and directories.
 - A root `fn exec(args)` callback that always runs, plus typed command callbacks.
 - Flag and value options, including both `--name value` and `--name=value`.
 - Required positional arguments with names and help descriptions.
-- Callback accessors: generic `get<T>` and `isProvided`.
+- Callback accessors: generic `getArg<T>` and `isProvided`.
 - Explicit argument lists for repeatable invocations.
 - Built-in help and parse-error output; command callbacks are skipped, but the
   root callback still runs.
@@ -42,12 +42,12 @@ corresponding operation.
 From the repository root:
 
 ```powershell
-goose check sample\main.goose
-goose sample\main.goose
+python scripts/runTests.py
 ```
 
-Use `--debug` to enable overflow, range, and tag checks:
+To run just the sample:
 
 ```powershell
-goose sample\main.goose --debug
+goose check sample\main.goose
+goose sample\main.goose
 ```

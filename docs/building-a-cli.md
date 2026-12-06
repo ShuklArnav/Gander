@@ -22,8 +22,8 @@ fn exec(args) {
 }
 
 fn exec(_: CLI.serve, args: ArgumentValues) {
-    print("Serving ", gander::get<const u8[:]>(args, "directory"), " verbose=",
-        args.get<bool>("verbose"));
+    print("Serving ", args.getArg<const u8[:]>("directory"), " verbose=",
+        args.getArg<bool>("verbose"));
 }
 
 fn main() {
@@ -51,19 +51,19 @@ Value types are declared in the helper's type parameter. `positional<T>` and
 overloads take a typed default. `flag` creates a boolean that defaults to
 `false`. A text default uses the three-argument form so it is not read as a
 description. The built-in types are `const u8[:]`, `bool`, and `i64`. Handlers
-take `ArgumentValues` and read values by name with `get<T>`: use
-`get<const u8[:]>`, `get<bool>`, or `get<i64>` for built-in values, and
-`get<T>` for a custom type. Use `isProvided` to distinguish explicit values
-from defaults. All accessors fail for unknown names, and the typed accessors
-fail when the stored text cannot be converted. For a command without arguments,
-declare `arguments: Argument[:] = arguments([])`.
+take `ArgumentValues` and read values by name with `getArg<T>`: use
+`getArg<const u8[:]>`, `getArg<bool>`, or `getArg<i64>` for built-in values,
+and `getArg<T>` for a custom type. Use `isProvided` to distinguish explicit
+values from defaults. All accessors fail for unknown names, and the typed
+accessors fail when the stored text cannot be converted. For a command without
+arguments, declare `arguments: Argument[:] = arguments([])`.
 
 Custom types are converted from the recorded text by a global
-`fn parse(const u8[:]) -> T` when read with the two-argument `get<T>`. Pass a
-different parser as a function value for the three-argument form:
-`gander::get<Endpoint>(args, "endpoint", parseEndpoint)`. A custom default is
-stored through its text form, so define a `format` overload when the default
-must parse back predictably.
+`fn parse(text: const u8[:], _: T) -> T` when read with the two-argument
+`getArg<T>`. Pass a different parser as a function value for the three-argument
+form: `args.getArg<Endpoint>("endpoint", parseEndpoint)`. A custom default is
+stored through its text form, so define `fn repr(value: T) -> u8[>..]` when the
+default must parse back predictably.
 
 ## Nested commands
 

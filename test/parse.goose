@@ -19,21 +19,21 @@ fn exec(args) { print("root") }
 fn exec(_: CLI.serve, args: ArgumentValues) {
     print(
         "serve: ",
-        gander::isProvided(args, "verbose"),
+        args.isProvided("verbose"),
         " ",
-        args.get<bool>("verbose"),
+        args.getArg<bool>("verbose"),
         " ",
-        args.get<i64>("port"),
+        args.getArg<i64>("port"),
         " ",
-        args.get<bool>("enabled"),
+        args.getArg<bool>("enabled"),
         " ",
-        gander::get<const u8[:]>(args, "output"),
+        args.getArg<const u8[:]>("output"),
         " ",
-        gander::get<const u8[:]>(args, "input"),
+        args.getArg<const u8[:]>("input"),
         " ",
-        args.get<i64>("count"),
+        args.getArg<i64>("count"),
         " ",
-        gander::isProvided(args, "count"),
+        args.isProvided("count"),
     )
 }
 

@@ -41,9 +41,9 @@ dictionary keyed by argument name:
 
 ```goose
 fn exec(_: CLI.serve, args: ArgumentValues) {
-    print(gander::get<const u8[:]>(args, "input"), " ",
-        args.get<i64>("port"), " ",
-        args.get<bool>("verbose"));
+    print(args.getArg<const u8[:]>("input"), " ",
+        args.getArg<i64>("port"), " ",
+        args.getArg<bool>("verbose"));
 }
 ```
 
@@ -84,13 +84,13 @@ The built-in value types are `const u8[:]`, `bool` (`true` or `false`), and
 `i64`. Any other type is a custom argument type. Command handlers take
 `ArgumentValues`; read values by name with the generic accessor:
 
-- `get<const u8[:]>(values, name)` returns a text value.
-- `get<bool>(values, name)` returns a boolean value.
-- `get<i64>(values, name)` returns an integer value.
-- `get<T>(values, name)` converts a custom value with a global
-  `fn parse(const u8[:]) -> T`.
-- `get<T>(values, name, parser)` converts a custom value with `parser`, which
-  can be any function with the signature `fn(const u8[:]) -> T`.
+- `getArg<const u8[:]>(values, name)` returns a text value.
+- `getArg<bool>(values, name)` returns a boolean value.
+- `getArg<i64>(values, name)` returns an integer value.
+- `getArg<T>(values, name)` converts a custom value with a global
+  `fn parse(text: const u8[:], _: T) -> T`.
+- `getArg<T>(values, name, parser)` converts a custom value with `parser`, which
+  can be any function with the signature `fn(const u8[:], T) -> T`.
 - `isProvided(values, name)` reports whether the value was explicitly
   supplied, even if it has a default.
 
@@ -107,7 +107,7 @@ import std;
 
 struct Endpoint { host: const u8[:], port: i64 }
 
-fn parse(text: const u8[:]) -> Endpoint {
+fn parse(text: const u8[:], _: Endpoint) -> Endpoint {
     let parts = split(text, ':');
     let port, ok = parse_int(parts[1]);
     assert(ok);
@@ -124,17 +124,18 @@ enum CLI {
 }
 
 fn exec(_: CLI.connect, args: ArgumentValues) {
-    let endpoint = args.get<Endpoint>("endpoint");
+    let endpoint = args.getArg<Endpoint>("endpoint");
     print(endpoint.host, ":", endpoint.port);
 }
 ```
 
-Use `get<Endpoint>(args, "endpoint", parseEndpoint)` when the conversion
+Use `getArg<Endpoint>(args, "endpoint", parseEndpoint)` when the conversion
 function has another name or is declared in a namespace. Custom values are
 recorded as text and are not validated during parsing beyond their presence;
 the conversion function runs when the handler reads the value. A custom default
-is stored through its text form with `str`, so define a `format` overload for
-the type when the default should parse back predictably.
+is stored through its text form with `repr`, so define
+`fn repr(value: T) -> u8[>..]` for the type when the default should parse back
+predictably.
 
 ## Running and parsing
 

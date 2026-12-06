@@ -4,9 +4,7 @@ Describe the implementation and user-visible behavior.
 
 ## Validation
 
-- [ ] `goose check test/test.goose`
-- [ ] `goose test/test.goose`
-- [ ] `goose test/test.goose --debug`
+- [ ] `python scripts/runTests.py`
 - [ ] Documentation is accurate
 
 ## Notes

@@ -47,21 +47,22 @@ without a help request, Gander calls the callbacks for commands recorded with
 declared arguments as an `ArgumentValues` dictionary keyed by argument name:
 
 ```goose
-fn exec(_: CLI.serve, values: ArgumentValues) {
-    print(gander::get<const u8[:]>(values, "directory"));
-    if gander::isProvided(values, "directory") {
+fn exec(_: CLI.serve, args: ArgumentValues) {
+    print(args.getArg<const u8[:]>("directory"));
+    if args.isProvided("directory") {
         print(" was supplied");
     }
 }
 ```
 
-Use `get<T>` to read a converted value and `isProvided` to check whether it was
-explicitly supplied. The built-in types are `const u8[:]`, `bool`, and `i64`.
-Any other `T` is a custom type converted from the recorded text by a global
-`fn parse(const u8[:]) -> T`, or by the function value passed as a third
-argument: `get<T>(values, name, parser)`. All accessors fail for unknown names,
-and the typed accessors fail when the stored text cannot be converted. Record a
-selected group command even if no child is selected; its callback still runs.
+Use `getArg<T>` to read a converted value and `isProvided` to check whether it
+was explicitly supplied. The built-in types are `const u8[:]`, `bool`, and
+`i64`. Any other `T` is a custom type converted from the recorded text by a
+global `fn parse(text: const u8[:], _: T) -> T`, or by the function value passed
+as a third argument: `getArg<T>(values, name, parser)`. All accessors fail for
+unknown names, and the typed accessors fail when the stored text cannot be
+converted. Record a selected group command even if no child is selected; its
+callback still runs.
 
 If a custom parser returns `false` and does not set an error, Gander reports
 `Argument parsing failed`.
