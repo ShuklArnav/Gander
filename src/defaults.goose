@@ -1,5 +1,6 @@
 // Default conversions for the built-in argument types. Custom types provide
-// their own `parse` and, when they have a default, `repr` overloads.
+// their own `validation::parse` and, when they have a default,
+// `validation::repr` overloads.
 fn validation::parse(text: const u8[:], _: const u8[:]) -> const u8[:] {
     return text;
 }

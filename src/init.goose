@@ -76,8 +76,8 @@ fn arguments(args: gander::Argument[:]) -> gander::Argument[:] {
     gander::arguments(args)
 }
 
-// Return a parsed argument by name. A global `parse` overload for `T` does
-// the conversion.
+// Return a parsed argument by name. A `validation::parse` overload for `T`
+// does the conversion.
 fn getArg<T>(args: ArgumentValues&, name: const u8[:]) -> T {
     gander::getArg<T>(args, name)
 }

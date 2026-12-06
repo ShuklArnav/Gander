@@ -58,12 +58,13 @@ values from defaults. All accessors fail for unknown names, and the typed
 accessors fail when the stored text cannot be converted. For a command without
 arguments, declare `arguments: Argument[:] = arguments([])`.
 
-Custom types are converted from the recorded text by a global
-`fn parse(text: const u8[:], _: T) -> T` when read with the two-argument
-`getArg<T>`. Pass a different parser as a function value for the three-argument
-form: `args.getArg<Endpoint>("endpoint", parseEndpoint)`. A custom default is
-stored through its text form, so define `fn repr(value: T) -> u8[>..]` when the
-default must parse back predictably.
+Custom types are converted from the recorded text by a
+`fn validation::parse(text: const u8[:], _: T) -> T` overload when read with the
+two-argument `getArg<T>`. Pass a different parser as a function value for the
+three-argument form: `args.getArg<Endpoint>("endpoint", parseEndpoint)`. A
+custom default is stored through its text form, so define
+`fn validation::repr(value: T) -> u8[>..]` when the default must parse back
+predictably.
 
 ## Nested commands
 

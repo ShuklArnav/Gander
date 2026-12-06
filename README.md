@@ -160,9 +160,9 @@ Value options and positionals without defaults are required. Use
 
 ### Custom argument types
 
-Any other type can be used for a positional or value option. Convert the
-recorded text with a global `fn parse(text: const u8[:], _: T) -> T` and read
-it through `getArg<T>`:
+Any other type can be used for a positional or value option. Declare a
+`validation::parse` overload to convert the recorded text, then read the value
+through `getArg<T>`:
 
 ```goose
 import std;
@@ -172,7 +172,7 @@ struct Endpoint {
     port: i64,
 }
 
-fn parse(text: const u8[:], _: Endpoint) -> Endpoint {
+fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint {
     let parts = split(text, ':');
     let port, ok = parse_int(parts[1]);
     Endpoint { parts[0], port }
@@ -194,10 +194,10 @@ fn exec(_: CLI.connect, args: ArgumentValues) {
 
 The parser can have any name when it is passed to the three-argument form:
 `getArg<Endpoint>(args, "endpoint", parseEndpoint)`. This is the general form
-and also works for parsers declared in a namespace. Custom defaults are stored
+and accepts any function with the matching signature. Custom defaults are stored
 through their text form, so define
-`fn repr(value: T) -> u8[>..]` for a custom type whose default should parse
-back predictably.
+`fn validation::repr(value: T) -> u8[>..]` for a custom type whose default
+should parse back predictably.
 
 A flag is written as `--name`; a value option accepts either `--name=value`
 or a value in the next token. `--` ends option parsing, and `-h`/`--help`

@@ -66,14 +66,14 @@ Commands with no arguments use `gander::arguments([])`.
 ## Custom argument types
 
 Declare a custom positional or option with the same helpers and read it with
-`getArg<T>`. A global parser named `parse` is used by the two-argument form:
+`getArg<T>`. A `validation::parse` overload is used by the two-argument form:
 
 ```goose
 import std;
 
 struct Endpoint { host: const u8[:], port: i64 }
 
-fn parse(text: const u8[:], _: Endpoint) -> Endpoint {
+fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint {
     let parts = split(text, ':');
     let port, ok = parse_int(parts[1]);
     assert(ok);
@@ -98,8 +98,9 @@ The second parser parameter distinguishes overloads by type; Gander passes
 `default<T>()` for it. Use the three-argument form for any other parser name:
 `getArg<Endpoint>(args, "endpoint", parseEndpoint)`. Custom values are recorded
 as text and converted when the handler reads them. A custom default is stored
-through its text form with `repr`, so define `fn repr(value: T) -> u8[>..]` for
-a type whose default should parse back predictably.
+through its text form with `repr`, so define
+`fn validation::repr(value: T) -> u8[>..]` for a type whose default should
+parse back predictably.
 
 ## Parsing forms
 

@@ -217,8 +217,8 @@ fn getArg<T, F: fn(const u8[:], T) -> T>(
     F(args.getValue(name).text, default<T>())
 }
 
-// Return a parsed argument by name. A global `parse` overload for `T` does
-// the conversion.
+// Return a parsed argument by name. A `validation::parse` overload for `T`
+// does the conversion.
 fn getArg<T>(args: ArgumentValues&, name: const u8[:]) -> T {
     getArg<T>(args, name, validation::parse)
 }

@@ -87,8 +87,8 @@ The built-in value types are `const u8[:]`, `bool` (`true` or `false`), and
 - `getArg<const u8[:]>(values, name)` returns a text value.
 - `getArg<bool>(values, name)` returns a boolean value.
 - `getArg<i64>(values, name)` returns an integer value.
-- `getArg<T>(values, name)` converts a custom value with a global
-  `fn parse(text: const u8[:], _: T) -> T`.
+- `getArg<T>(values, name)` converts a custom value with a
+  `fn validation::parse(text: const u8[:], _: T) -> T` overload.
 - `getArg<T>(values, name, parser)` converts a custom value with `parser`, which
   can be any function with the signature `fn(const u8[:], T) -> T`.
 - `isProvided(values, name)` reports whether the value was explicitly
@@ -107,7 +107,7 @@ import std;
 
 struct Endpoint { host: const u8[:], port: i64 }
 
-fn parse(text: const u8[:], _: Endpoint) -> Endpoint {
+fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint {
     let parts = split(text, ':');
     let port, ok = parse_int(parts[1]);
     assert(ok);
@@ -134,8 +134,8 @@ function has another name or is declared in a namespace. Custom values are
 recorded as text and are not validated during parsing beyond their presence;
 the conversion function runs when the handler reads the value. A custom default
 is stored through its text form with `repr`, so define
-`fn repr(value: T) -> u8[>..]` for the type when the default should parse back
-predictably.
+`fn validation::repr(value: T) -> u8[>..]` for the type when the default should
+parse back predictably.
 
 ## Running and parsing
 

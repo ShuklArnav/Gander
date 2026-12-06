@@ -6,7 +6,7 @@ struct Point {
     y: i64,
 }
 
-// A custom type is converted by a global `parse` function when the handler
+// A custom type is converted by a `validation::parse` overload when the handler
 // calls the two-argument form of `gander::getArg`.
 fn validation::parse(text: const u8[:], _: Point) -> Point {
     let parts = split(text, ':');
