@@ -192,10 +192,6 @@ fn validArgumentValue(argument: Argument, value: const u8[:]) -> bool {
     argumentTypeValid(argument.typeName, value)
 }
 
-fn defaultValue(argument: Argument) -> ArgumentValue {
-    ArgumentValue { argument.defaultText, false }
-}
-
 /**********************/
 /* Handler accessors  */
 /**********************/

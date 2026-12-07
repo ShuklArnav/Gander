@@ -25,7 +25,7 @@ fn makeArguments(command: Command&, args: Argument[:]) -> ArgumentValues {
 
     for index in 0..args.len {
         let argument = args[index];
-        var value = defaultValue(argument);
+        var value = ArgumentValue { argument.defaultText, false };
         let parsed = get(parsedValues, index);
         if parsed {
             assert(parsed);
