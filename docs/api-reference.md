@@ -1,5 +1,12 @@
 # API reference
 
+> [!NOTE]
+> Gander separates parsing from validation. Parsing recognizes token syntax;
+> validation binds the ordered parse result to commands, arguments, defaults,
+> and value types. The parser API is being redesigned around this boundary. See
+> [Philosophy](philosophy.md) and
+> [Repository direction](../REPOSITORY_DIRECTION.md).
+
 ## Command construction
 
 ### `CLI<T>(name, desc?)`

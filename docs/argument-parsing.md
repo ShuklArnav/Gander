@@ -1,5 +1,16 @@
 # Argument parsing
 
+Gander treats parsing and validation as separate concerns. Parsing recognizes
+token syntax and produces an ordered parse result. Validation resolves that
+result against the command tree, checks argument declarations and required
+values, and converts recorded text to the declared types. `validation::parse`
+is the conversion hook used during validation, not the parser stage.
+
+> [!NOTE]
+> The parser API is being redesigned around this boundary. The current default
+> parser still performs command-aware parsing and validation together. See
+> [REPOSITORY_DIRECTION.md](../REPOSITORY_DIRECTION.md) for the plan.
+
 Gander's default parser reads `args()` and parses the first token after the
 executable name as a root command.
 

@@ -1,5 +1,11 @@
 # Custom parsers
 
+> [!NOTE]
+> This page documents the current whole-argv custom parser API. That API is
+> provisional and is being replaced by a token-oriented parser registry. See
+> [REPOSITORY_DIRECTION.md](../REPOSITORY_DIRECTION.md) for the intended
+> direction.
+
 The default parser can be replaced with a compile-time function value:
 
 ```goose

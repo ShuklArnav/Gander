@@ -4,6 +4,25 @@ Gander is a small CLI library for the [Goose](https://github.com/aardappel/goose
 programming language. It builds a command tree from Goose enums and dispatches
 matching `exec` overloads for the root command and selected subcommands.
 
+## Philosophy
+
+Gander is an extremely thin wrapper with out-of-the-box-like defaults.
+
+- The defaults should make a normal CLI pleasant to build, but they must not be
+  a cage. Commands, argument declarations, parsing, validation, help, and
+  dispatch are ordinary Goose types and functions that users can reuse, wrap,
+  replace, or compose.
+- Parsing and validation are separate concerns. Parsing recognizes token
+  syntax and preserves the raw input. Validation resolves that ordered result
+  against the declared command tree, argument kinds, defaults, and value types.
+- There is no internal/external API split. If Gander can do something, a user
+  can do it too. Gander is meant to be a foundation for other Goose libraries
+  as well as for complete CLIs; a library can add Windows-style parsing, for
+  example, and users can combine it with Gander's defaults.
+- Defaults are conventions, not constraints. The built-in Unix/GNU-style
+  parser, argument helpers, validation, and help output are starting points
+  that users can compose with their own implementations.
+
 > [!WARNING]
 > Gander's API is unstable until v2.0.0. Breaking changes may land in
 > any release before then.
@@ -17,6 +36,8 @@ matching `exec` overloads for the root command and selected subcommands.
 - Declare required or defaulted text, integer, and boolean arguments.
 - Convert custom argument types with a parser function and read every value
   through one generic `getArg<T>` accessor.
+- Compose custom parser registries, argument declarations, and validation with
+  the defaults.
 
 ## Requirements
 
@@ -59,6 +80,24 @@ fn main() {
 `arguments([ ... ])` returns a declaration-order `Argument[:]` list.
 `ArgumentValues` is the dictionary passed to handlers.
 
+## Parsing and validation
+
+Gander treats parsing and validation as separate stages:
+
+- **Parsing** recognizes the syntax of individual tokens. It does not need to
+  know the declared command tree; it produces an ordered parse result with the
+  raw token text and whatever structure the syntax exposes, such as an option
+  name, an inline value, or a bare word.
+- **Validation** walks that result against the command tree. It decides whether
+  a bare word selects a subcommand or fills a positional, whether an option is
+  declared and has the right kind, whether a required value is present, and how
+  the recorded text converts to the declared type.
+- `validation::parse` is the conversion hook used during validation. It is not
+  the parser stage.
+
+The parser API is being redesigned around this boundary. See
+[REPOSITORY_DIRECTION.md](REPOSITORY_DIRECTION.md) for the plan.
+
 `run<T>(command)` uses Gander's default parser, which reads the process
 arguments; `run<T>(command, args)` accepts an explicit argument list. To
 provide a parser, pass a compile-time function value to `run<T, F>`:
@@ -71,6 +110,11 @@ fn customParser(command: gander::Command&, args: u8[:][:]) -> bool {
 cli.run<CLI>(customParser);
 ```
 
+> [!NOTE]
+> The whole-argv custom parser API shown above is provisional and is being
+> replaced by a token-oriented parser registry. It remains documented until
+> the redesign lands.
+
 The parser signature is
 `fn(Command&, u8[:][:]) -> bool`. It receives the command tree and a copy of
 the argument list, and returns whether parsing succeeded. Custom parsers
@@ -80,7 +124,7 @@ can populate dispatch state with `recordCommand`, `recordOption`,
 values before calling handlers. Use `requestHelp(command)` to display help
 without dispatching callbacks.
 
-After parsing and typed conversion succeed without a help request, Gander calls
+After parsing and validation succeed without a help request, Gander calls
 the overload for each selected command in root-to-leaf order. The root
 `fn exec(args)` overload runs first on every invocation, before parsing, so it
 also runs when parsing fails or help is requested. Command callbacks receive

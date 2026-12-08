@@ -4,12 +4,20 @@ Gander builds command-line interfaces from Goose enums. It discovers commands,
 options, and positional arguments from enum variants, then dispatches matching
 `exec` overloads.
 
+Gander is an extremely thin wrapper with out-of-the-box-like defaults. Parsing
+and validation are separate stages, and every extension point is public: users
+can compose parsers, argument declarations, validation, help, and dispatch to
+build their own CLI conventions. See [Philosophy](philosophy.md) for the
+principles behind that design.
+
 > **Note:** Gander's API is unstable until v2.0.0. Breaking changes may land in
 > any release before then.
 
 ## Guides
 
+- [Philosophy](philosophy.md)
 - [Building a CLI](building-a-cli.md)
 - [Argument parsing](argument-parsing.md)
-- [Custom parsers](custom-parsers.md)
+- [Custom parsers (current API, being redesigned)](custom-parsers.md)
 - [API reference](api-reference.md)
+- [Repository direction](../REPOSITORY_DIRECTION.md)

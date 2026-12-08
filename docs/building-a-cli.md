@@ -3,6 +3,9 @@
 Import Gander, declare an enum for the root command, and use enum fields to
 describe nested commands and arguments.
 
+> For the principles behind Gander's defaults and extension points, see
+> [Philosophy](philosophy.md).
+
 ```goose
 import gander from "https://github.com/ShuklArnav/Gander@latest";
 
