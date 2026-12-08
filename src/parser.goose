@@ -2,181 +2,100 @@
 
 namespace gander;
 
-/******************/
-/* Parser state   */
-/******************/
+/**********************/
+/* Parser dispatch    */
+/**********************/
 
-struct ParsedOption {
-    command:  CommandLink,
-    name:     const u8[:],
-    value:    const u8[:],
-    kind:     ArgumentKind,
-    argument: i64,
-}
-
-struct ParsedPositional {
-    command:  CommandLink,
-    index:    i64,
-    value:    const u8[:],
-    argument: i64,
-}
-
-root struct ParseState {
-    options:          ParsedOption[>..]     = [],
-    positionals:      ParsedPositional[>..] = [],
-    commands:         CommandLink[>..]      = [],
-    text:             u8[>..]               = [],
-    error:            u8[>..]               = [],
-    errorValue:       const u8[:]           = "",
-    errorCommand:     CommandLink           = null,
-    helpCommand:      CommandLink           = null,
-    helpRequested:    bool                  = false,
-    optionsStart:     i64                   = 0,
-    positionalsStart: i64                   = 0,
-    commandsStart:    i64                   = 0,
-}
-
-var parseState = ParseState { .. };
-
-// Start a fresh parse. The backing arrays stay append-only so slices handed
-// to custom parsers remain valid; each run only observes its own suffix.
-fn beginParse() {
-    parseState.optionsStart = parseState.options.len;
-    parseState.positionalsStart = parseState.positionals.len;
-    parseState.commandsStart = parseState.commands.len;
-    parseState.errorValue = "";
-    parseState.errorCommand .= null;
-    parseState.helpCommand .= null;
-    parseState.helpRequested = false;
-}
-
-fn persistText(value: const u8[:]) -> const u8[:] {
-    let start = parseState.text.len;
-    parseState.text.append(value);
-    parseState.text[start..]
-}
-
-fn copyArguments(
-    args,
-    text:  u8[>..]&,
-    views: u8[:][>..]&,
-) -> u8[:][:] {
-    let start = views.len;
-    for i in 0..args.len {
-        let textStart = text.len;
-        text.append(args[i]);
-        views.push(text[textStart..]);
+// Expand the user's parser enum and call the matching `parsing::parser`
+// overload. This is flat: a parser never calls another parser as a fallback.
+fn dispatchParser(
+    kind:     parsing::parsers,
+    argument: Argument,
+    ctx:      ParserContext&,
+) -> ParserResult {
+    match kind {
+        const for <NAME, VARIANT> in variants<parsing::parsers> {
+            VARIANT value => parsing::parser(value, argument, ctx),
+        },
     }
-    views[start..]
 }
 
 /**********************/
-/* Recording helpers  */
+/* Session management */
 /**********************/
 
-// Store a selected command for dispatch after parsing succeeds.
-fn recordCommand(command: Command&) {
-    let link: CommandLink = command;
-    parseState.commands.push(link);
-}
-
-fn findOptionIndex(command: Command&, name: const u8[:]) -> i64 {
-    for index in command._options {
-        let argument = command._arguments[index];
-        if argument.name == name { return index; }
+fn loadArguments(session: ParseSession&, source) {
+    // Append all token text first. Growable buffers may relocate while they
+    // grow, so token views are created only after the buffer is complete.
+    var starts:  i64[>..] = [];
+    var lengths: i64[>..] = [];
+    for token in source {
+        starts.push(session.text.len);
+        lengths.push(token.len);
+        session.text.append(token);
     }
-    -1
+    for index in 0..starts.len {
+        session.tokens.push(session.text[starts[index]..starts[index] + lengths[index]]);
+    }
 }
 
-// Store a parsed option value for a custom parser.
-fn recordOption(
-    command: Command&,
-    name:    const u8[:],
-    value:   const u8[:],
+fn setParseError(
+    session: ParseSession&,
+    command: CommandRef,
+    message: const u8[:],
 ) {
-    let index = findOptionIndex(command, name);
-    let link: CommandLink = command;
-    parseState.options.push(ParsedOption {
-        link,
-        persistText(name),
-        persistText(value),
-        ArgumentKind.option,
-        index,
-    });
+    if session.errorText.len != 0 { return; }
+    let start = session.errorBuffer.len;
+    session.errorBuffer.append(message);
+    session.errorText = session.errorBuffer[start..];
+    let link: CommandPtr = command;
+    session.errorCommand .= link;
 }
 
-// Store a parsed flag for a custom parser.
-fn recordFlag(command: Command&, name: const u8[:]) {
-    let index = findOptionIndex(command, name);
-    let link: CommandLink = command;
-    parseState.options.push(ParsedOption {
-        link,
-        persistText(name),
-        "",
-        ArgumentKind.flag,
-        index,
-    });
-}
-
-// Store a parsed positional value for a custom parser.
-fn recordPositional(
-    command: Command&,
-    index:   i64,
-    value:   const u8[:],
+fn setParseError(
+    session: ParseSession&,
+    command: CommandRef,
+    message: const u8[:],
+    detail:  const u8[:],
 ) {
-    var argument = -1;
-    if index >= 0 && index < command._positionals.len {
-        argument = command._positionals[index];
-    }
-    let link: CommandLink = command;
-    parseState.positionals.push(ParsedPositional {
-        link,
-        index,
-        persistText(value),
-        argument,
-    });
+    if session.errorText.len != 0 { return; }
+    let start = session.errorBuffer.len;
+    format(session.errorBuffer, message, detail);
+    session.errorText = session.errorBuffer[start..];
+    let link: CommandPtr = command;
+    session.errorCommand .= link;
 }
 
-// Set the error reported by `parseError`.
-fn setParseError(message: const u8[:]) {
-    if parseState.errorValue.len == 0 {
-        let start = parseState.error.len;
-        parseState.error.append(message);
-        parseState.errorValue = parseState.error[start..];
-    }
-}
-
-// Request help output for a command from a custom parser.
-fn requestHelp(command: Command&) {
-    parseState.helpRequested = true;
-    parseState.helpCommand .= command;
-}
-
-fn fail(command: Command&, message: const u8[:]) -> bool {
-    setParseError(message);
-    parseState.errorCommand .= command;
+fn fail(
+    session: ParseSession&,
+    command: CommandRef,
+    message: const u8[:],
+) -> bool {
+    setParseError(session, command, message);
     false
 }
 
 fn fail(
-    command: Command&,
+    session: ParseSession&,
+    command: CommandRef,
     message: const u8[:],
     detail:  const u8[:],
 ) -> bool {
-    if parseState.errorValue.len == 0 {
-        let start = parseState.error.len;
-        format(parseState.error, message, detail);
-        parseState.errorValue = parseState.error[start..];
-    }
-    parseState.errorCommand .= command;
+    setParseError(session, command, message, detail);
     false
 }
 
+fn requestHelp(session: ParseSession&, command: CommandRef) {
+    session.helpRequested = true;
+    let link: CommandPtr = command;
+    session.helpCommand .= link;
+}
+
 /*********************/
-/* Default parser    */
+/* Default traversal */
 /*********************/
 
-fn findChild(command: Command&, name: const u8[:]) -> Command? {
+fn findChild(command: CommandRef, name: const u8[:]) -> CommandPtr {
     for child in command._commands {
         assert(child);
         if child.name == name { return child; }
@@ -184,7 +103,7 @@ fn findChild(command: Command&, name: const u8[:]) -> Command? {
     null
 }
 
-fn canSelectChild(command: Command&, positionalIndex: i64) -> bool {
+fn canSelectChild(command: CommandRef, positionalIndex: i64) -> bool {
     for index in positionalIndex..command._positionals.len {
         let argument = command._arguments[command._positionals[index]];
         if argument.required { return false; }
@@ -192,154 +111,109 @@ fn canSelectChild(command: Command&, positionalIndex: i64) -> bool {
     true
 }
 
-fn recordParsedOption(
-    command: Command&,
-    index:   i64,
-    name:    const u8[:],
-    value:   const u8[:],
-    kind:    ArgumentKind,
-) {
-    let link: CommandLink = command;
-    parseState.options.push(ParsedOption {
-        link,
-        persistText(name),
-        persistText(value),
-        kind,
-        index,
-    });
+fn findArgumentIndex(command: CommandRef, name: const u8[:]) -> i64 {
+    for index in 0..command._arguments.len {
+        if command._arguments[index].name == name { return index; }
+    }
+    -1
 }
 
-// Parse arguments for a command and its selected subcommands.
-recursive fn parseCommand(
-    command: Command&,
-    args:    u8[:][:],
-    start:   i64,
-) -> bool {
-    var i = start;
-    var positionalIndex = 0;
+// Walk the token list once, keeping the current command's schema active. Root
+// arguments are live until a child is selected; after that the child's schema
+// is the only one that parses tokens.
+fn parseTokens(root: CommandRef, session: ParseSession&) -> bool {
+    let rootLink: CommandPtr = root;
+    session.selected.push(rootLink);
+
+    var command .= root;
+    var positionalIndex: i64 = 0;
     var optionsEnabled = true;
+    var i: i64 = 0;
+    if session.tokens.len > 0 { i = 1; }
 
-    while i < args.len {
-        let token = args[i];
+    while i < session.tokens.len {
+        let current = session.tokens[i];
 
-        if optionsEnabled && token == "--" {
+        if optionsEnabled && current == "--" {
             optionsEnabled = false;
             i += 1;
             continue;
         }
 
-        if optionsEnabled && (token == "--help" || token == "-h") {
-            requestHelp(command);
+        if optionsEnabled && (current == "--help" || current == "-h") {
+            requestHelp(session, command);
             return true;
         }
 
-        if optionsEnabled && token.len > 1 && token[0] == '-' {
-            var nameStart = if token.len > 2 && token[1] == '-' { 2 } else { 1 };
-
-            var equals = -1;
-            var j = nameStart;
-            while j < token.len {
-                if token[j] == '=' {
-                    equals = j;
-                    break;
-                }
-                j += 1;
-            }
-
-            var name = token[nameStart..];
-            if equals >= 0 { name = token[nameStart..equals]; }
-            let index = findOptionIndex(command, name);
-            if index < 0 {
-                return fail(command, "Unknown option: ", token);
-            }
-
-            let argument = command._arguments[index];
-            if argument.kind == ArgumentKind.flag {
-                if equals >= 0 {
-                    return fail(command, "Flag does not take a value: ", token);
-                }
-                recordParsedOption(
-                    command,
-                    index,
-                    argument.name,
-                    "",
-                    ArgumentKind.flag,
-                );
-            } else {
-                var value: const u8[:];
-                if equals >= 0 {
-                    value = token[equals + 1..];
-                } else {
-                    if i + 1 >= args.len {
-                        return fail(
-                            command,
-                            "Missing value for option: --",
-                            argument.name,
-                        );
-                    }
-                    i += 1;
-                    value = args[i];
-                }
-                recordParsedOption(
-                    command,
-                    index,
-                    argument.name,
-                    value,
-                    ArgumentKind.option,
-                );
-            }
-
-            i += 1;
-            continue;
-        }
-
         if optionsEnabled {
-            let child = findChild(command, token);
+            var matched = false;
+            for index in command._options {
+                let argument = command._arguments[index];
+                var ctx = ParserContext {
+                    session,
+                    command,
+                    i,
+                    optionsEnabled,
+                };
+                let result = dispatchParser(argument.kind, argument, ctx);
+                if result == ParserResult.matched {
+                    i = ctx.index;
+                    matched = true;
+                    break;
+                } else if result == ParserResult.failed {
+                    return false;
+                } else if result == ParserResult.help {
+                    requestHelp(session, command);
+                    return true;
+                }
+            }
+            if matched { continue; }
+
+            // An option-like token that no parser claimed is an error, not a
+            // positional. After `--`, the same token is ordinary positional
+            // input because `optionsEnabled` is false.
+            if current.len > 1 && current[0] == '-' {
+                return fail(session, command, "Unknown option: ", current);
+            }
+
+            let child = findChild(command, current);
             if child && canSelectChild(command, positionalIndex) {
-                let link: CommandLink = child;
-                parseState.commands.push(link);
-                return parseCommand(child, args, i + 1);
+                let childLink: CommandPtr = child;
+                session.selected.push(childLink);
+                command .= child;
+                positionalIndex = 0;
+                i += 1;
+                continue;
             }
         }
 
         if positionalIndex >= command._positionals.len {
-            return fail(command, "Unexpected argument: ", token);
+            return fail(session, command, "Unexpected argument: ", current);
         }
 
         let argumentIndex = command._positionals[positionalIndex];
-        let link: CommandLink = command;
-        parseState.positionals.push(ParsedPositional {
-            link,
-            positionalIndex,
-            persistText(token),
-            argumentIndex,
-        });
-        positionalIndex += 1;
-        i += 1;
+        let argument = command._arguments[argumentIndex];
+        var ctx = ParserContext {
+            session,
+            command,
+            i,
+            optionsEnabled,
+        };
+        let result = dispatchParser(argument.kind, argument, ctx);
+        if result == ParserResult.matched {
+            positionalIndex += 1;
+            i = ctx.index;
+            continue;
+        } else if result == ParserResult.failed {
+            return false;
+        } else if result == ParserResult.help {
+            requestHelp(session, command);
+            return true;
+        }
+
+        return fail(session, command, "Unexpected argument: ", current);
     }
 
-    true
-}
-
-// Parse a copied argument list, skipping the process name at index 0.
-fn parseMutable(command: Command&, args: u8[:][:]) -> bool {
-    var start = 0;
-    if args.len > 0 { start = 1; }
-    parseCommand(command, args, start)
-}
-
-// Parse process-style arguments (including argv[0]).
-fn parse(command: Command&, args) -> bool {
-    var text:  u8[>..]    = [];
-    var views: u8[:][>..] = [];
-    beginParse();
-    let copied = copyArguments(args, text, views);
-    if !parseMutable(command, copied) {
-        return false;
-    }
-    if !parseState.helpRequested && !validateParsedArguments() {
-        return false;
-    }
     true
 }
 
@@ -347,90 +221,92 @@ fn parse(command: Command&, args) -> bool {
 /* Validation        */
 /*********************/
 
-fn isSelectedCommand(command: Command&) -> bool {
-    for selected in parseState.commands[parseState.commandsStart..] {
-        assert(selected);
-        if sameCommand(selected, command) { return true; }
+fn hasParsedValue(
+    session: ParseSession&,
+    command: CommandRef,
+    name:    const u8[:],
+) -> bool {
+    for parsed in session.values {
+        if sameCommand(parsed.command, command) && parsed.name == name {
+            return true;
+        }
     }
     false
 }
 
-fn validateParsedArguments() -> bool {
-    for parsed in parseState.options[parseState.optionsStart..] {
-        let link = parsed.command;
-        assert(link);
-        if !isSelectedCommand(link) {
-            return fail(link, "Argument recorded for an unselected command");
+fn validateCommand(command: CommandRef, session: ParseSession&) -> bool {
+    for parsed in session.values {
+        if !sameCommand(parsed.command, command) { continue; }
+        let index = findArgumentIndex(command, parsed.name);
+        if index < 0 {
+            return fail(session, command, "Unknown argument: ", parsed.name);
         }
-        if parsed.argument < 0 {
-            if parsed.kind == ArgumentKind.flag {
-                return fail(link, "Unknown flag: --", parsed.name);
+        let argument = command._arguments[index];
+        if !validArgumentValue(argument, parsed.text) {
+            if argument.role == ArgumentRole.positional {
+                return fail(session, command, "Invalid value for positional: ", argument.name);
             }
-            return fail(link, "Unknown option: --", parsed.name);
-        }
-        let argument = link._arguments[parsed.argument];
-        if argument.kind != parsed.kind {
-            return fail(link, "Wrong argument kind for --", parsed.name);
-        }
-        if parsed.kind == ArgumentKind.option
-            && !validArgumentValue(argument, parsed.value) {
-            return fail(link, "Invalid value for --", argument.name);
+            return fail(session, command, "Invalid value for --", argument.name);
         }
     }
 
-    for parsed in parseState.positionals[parseState.positionalsStart..] {
-        let link = parsed.command;
-        assert(link);
-        if !isSelectedCommand(link) {
-            return fail(link, "Argument recorded for an unselected command");
+    for argument in command._arguments {
+        if !argument.required || hasParsedValue(session, command, argument.name) {
+            continue;
         }
-        if parsed.index < 0 || parsed.index >= link._positionals.len {
-            return fail(link, "Positional index outside declared arguments");
+        if argument.role == ArgumentRole.positional {
+            return fail(session, command, "Missing positional argument: ", argument.name);
         }
-        if parsed.argument < 0 {
-            return fail(link, "Positional index outside declared arguments");
-        }
-        let argument = link._arguments[parsed.argument];
-        if !validArgumentValue(argument, parsed.value) {
-            return fail(link, "Invalid value for positional: ", argument.name);
-        }
-    }
-
-    for link in parseState.commands[parseState.commandsStart..] {
-        assert(link);
-        var seen: bool[>..] = [];
-        for i in 0..link._arguments.len {
-            seen.push(false);
-        }
-        for parsed in parseState.options[parseState.optionsStart..] {
-            if sameCommand(parsed.command, link) && parsed.argument >= 0 {
-                seen[parsed.argument] = true;
-            }
-        }
-        for parsed in parseState.positionals[parseState.positionalsStart..] {
-            if sameCommand(parsed.command, link) && parsed.argument >= 0 {
-                seen[parsed.argument] = true;
-            }
-        }
-        for index in 0..link._arguments.len {
-            let argument = link._arguments[index];
-            if !argument.required || seen[index] {
-                continue;
-            }
-            if argument.kind == ArgumentKind.positional {
-                return fail(
-                    link,
-                    "Missing positional argument: ",
-                    argument.name,
-                );
-            }
-            return fail(link, "Missing required option: --", argument.name);
-        }
+        return fail(session, command, "Missing required option: --", argument.name);
     }
 
     true
 }
 
+fn validateParse(session: ParseSession&) -> bool {
+    for link in session.selected {
+        assert(link);
+        if !validateCommand(link, session) { return false; }
+    }
+    true
+}
+
+/*********************/
+/* Public parse      */
+/*********************/
+
+var lastParseErrorBuffer: u8[>..]     = [];
+var lastParseError:       const u8[:] = "";
+
+fn rememberParseError(text: const u8[:]) {
+    if text.len == 0 {
+        lastParseError = "";
+        return;
+    }
+    let start = lastParseErrorBuffer.len;
+    lastParseErrorBuffer.append(text);
+    lastParseError = lastParseErrorBuffer[start..];
+}
+
+// Parse and validate an explicit argument list. This is the standalone helper
+// used by tests and by callers that want the parse result without dispatch.
+fn parse(command: CommandRef, source) -> bool {
+    resetComposedValues();
+    var session = ParseSession { .. };
+    loadArguments(session, source);
+
+    var ok = parseTokens(command, session);
+    if ok && !session.helpRequested {
+        ok = validateParse(session);
+    }
+    if !ok && session.errorText.len == 0 {
+        setParseError(session, command, "Argument parsing failed");
+    }
+
+    rememberParseError(session.errorText);
+    session.errorText.len == 0
+}
+
 fn parseError() -> const u8[:] {
-    parseState.errorValue
+    lastParseError
 }

@@ -1,81 +1,185 @@
 # Custom parsers
 
-> [!NOTE]
-> This page documents the current whole-argv custom parser API. That API is
-> provisional and is being replaced by a token-oriented parser registry. See
-> [REPOSITORY_DIRECTION.md](../REPOSITORY_DIRECTION.md) for the intended
-> direction.
+Gander's parser registry is user-owned and compile-time. A parser is a
+`parsing::parser` overload for one `parsing::parsers` variant. There is no
+runtime function registry, and parsers never call one another as fallbacks; the
+core owns flat dispatch.
 
-The default parser can be replaced with a compile-time function value:
+## The three pieces
+
+An argument file provides:
+
+1. a declaration helper that builds an `Argument` with its parser variant;
+2. a `parsing::parser` overload for that variant;
+3. documentation for the variant name and metadata.
+
+A user opts in by adding the variant to their own `parsing::parsers` enum.
+
+## Example: a `#name value` option
+
+Define the variant in the CLI:
 
 ```goose
-fn customParser(command: gander::Command&, args: u8[:][:]) -> bool {
-    gander::parse(command, args)
+enum parsing::parsers {
+    flag,
+    option,
+    positional,
+    sentinel,
+    hashOption { marker: u8 = '#' },
 }
-
-cli.run<CLI>(customParser);
 ```
 
-The function signature is:
+Write the declaration helper:
 
 ```goose
-fn(Command&, u8[:][:]) -> bool
+fn hashOption(
+    name: const u8[:],
+    desc: const u8[:] = "",
+) -> Argument {
+    gander::makeRequiredArgument<const u8[:]>(
+        name,
+        parsing::parsers.hashOption { marker: '#' },
+        gander::ArgumentRole.named,
+        desc,
+    )
+}
 ```
 
-It receives the command tree and an argument copy. Returning `false` rejects
-the invocation and suppresses command callbacks. The root callback still runs.
-The default parser and custom parser overloads both support explicit argument
-lists:
+`makeRequiredArgument<T>` and `makeDefaultArgument<T>` are public constructors.
+The role is `ArgumentRole.named` or `ArgumentRole.positional`. The role tells
+the core whether to try the parser before or after child selection and how to
+render help. `meta` is an optional text field for parser metadata.
+
+Write the parser overload:
 
 ```goose
-cli.run<CLI>(["tool", "serve", "--port=8080", "public"], customParser);
-```
-
-`arguments([ ... ])` returns a declaration-order `Argument[:]` list;
-`ArgumentValues` remains the name-keyed dictionary passed to handlers.
-
-## Parser state
-
-Custom parsers can use the public state helpers to record raw input. Typed
-conversion and required-argument validation still run before any handler:
-
-- `recordCommand(command)` records a selected command for dispatch.
-- `recordOption(command, name, value)` records a value option.
-- `recordFlag(command, name)` records a flag.
-- `recordPositional(command, index, value)` records a positional.
-- `setParseError(message)` records a parse failure.
-- `requestHelp(command)` requests help output without command callbacks.
-
-The root `fn exec(args)` callback runs on every invocation before parsing, so
-it also runs when a custom parser fails or requests help. On successful parsing
-without a help request, Gander calls the callbacks for commands recorded with
-`recordCommand`, in root-to-leaf order. Each command handler receives its
-declared arguments as an `ArgumentValues` dictionary keyed by argument name:
-
-```goose
-fn exec(_: CLI.serve, args: ArgumentValues) {
-    print(args.getArg<const u8[:]>("directory"));
-    if args.isProvided("directory") {
-        print(" was supplied");
+fn parsing::parser(
+    kind:     parsing::parsers.hashOption,
+    argument: gander::Argument,
+    ctx:      gander::ParserContext&,
+) -> gander::ParserResult {
+    let current = ctx.token();
+    if current.len < 2 || current[0] != kind.marker {
+        return gander::ParserResult.noMatch;
     }
+    if current[1..] != argument.name {
+        return gander::ParserResult.noMatch;
+    }
+    if !ctx.has(1) {
+        ctx.fail("Missing value for #", argument.name);
+        return gander::ParserResult.failed;
+    }
+
+    ctx.record(argument.name, ctx.peek(1));
+    ctx.advance(2);
+    gander::ParserResult.matched
 }
 ```
 
-Use `getArg<T>` to read a converted value and `isProvided` to check whether it
-was explicitly supplied. The built-in types are `const u8[:]`, `bool`, and
-`i64`. Any other `T` is a custom type converted from the recorded text by a
-`fn validation::parse(text: const u8[:], _: T) -> T` overload, or by the
-function value passed as a third argument: `getArg<T>(values, name, parser)`.
-All accessors fail for unknown names, and the typed accessors fail when the
-stored text cannot be converted. Record a selected group command even if no
-child is selected; its callback still runs.
+Declare the argument and read it normally:
 
-If a custom parser returns `false` and does not set an error, Gander reports
-`Argument parsing failed`.
+```goose
+const arguments: Argument[:] = arguments([
+    positional<const u8[:]>("target"),
+    hashOption("define", "Compiler definition"),
+]);
 
-The raw parser helpers do not bypass the declared arguments: recorded options
-and flags must be declared with the matching kind, recorded positionals must
-be within the declared range, and each argument record must belong to a
-selected command. Required values must be recorded, and values are converted
-to their declared types before dispatch. Use `gander::parse(command, args)`
-when a custom parser only needs to wrap or adjust the default parser.
+fn exec(_: CLI.build, ctx: ExecContext&) {
+    print(ctx.getArg<const u8[:]>("define"));
+}
+```
+
+## Parser results
+
+| Result | Contract |
+| --- | --- |
+| `noMatch` | The token is not this parser's syntax. Leave the context unchanged. |
+| `matched` | The parser claimed the token and advanced past every claimed token. |
+| `failed` | The parser claimed the token but the token is invalid. Do not advance. |
+| `help` | The token is a help request. The core records help for the current command. |
+
+A parser that returns `noMatch` must not record a value or advance the index. A
+parser that claims a token owns it: returning `failed` stops parsing with an
+error instead of letting another parser reinterpret the token.
+
+## Parser context
+
+`ParserContext&` provides the current token and the parse session:
+
+```goose
+ctx.token()               // current token
+ctx.has(1)                // is the next token present?
+ctx.peek(1)               // next token
+ctx.remaining()           // tokens from the current index
+ctx.advance()             // consume one token
+ctx.advance(2)            // consume two tokens
+ctx.record(name, text)    // record a value for the current command
+ctx.recordComposed(name, text) // stable storage for parser-built text
+ctx.fail(message)         // record an error
+ctx.fail(message, detail) // record an error with a detail
+ctx.requestHelp()         // request help for the current command
+```
+
+`ctx.session` exposes the underlying token list, selected commands, and recorded
+values for advanced parsers. `ctx.command` is the current command. Named
+parsers run before child selection and positionals; positional parsers run after
+child selection fails.
+
+## Metadata
+
+Fixed-size metadata can live on the variant itself:
+
+```goose
+enum parsing::parsers {
+    flag,
+    option,
+    positional,
+    sentinel,
+    windowsOption { prefix: u8 = '/' },
+}
+```
+
+```goose
+fn windowsOption(name: const u8[:], desc: const u8[:] = "") -> Argument {
+    gander::makeRequiredArgument<const u8[:]>(
+        name,
+        parsing::parsers.windowsOption { prefix: '/' },
+        gander::ArgumentRole.named,
+        desc,
+    )
+}
+```
+
+Text metadata belongs on `Argument.meta` instead of a variant payload. Goose
+tracks slice lifetimes through the enum value, and a text payload cannot be
+safely copied into pooled declaration storage. `Argument.meta` is the public,
+persisted field for that metadata. The default `sentinel` uses it to store its
+marker.
+
+## Default examples
+
+Gander's own argument files use exactly this API:
+
+- `src/parsers/flag.goose` — `flag`
+- `src/parsers/option.goose` — `option`
+- `src/parsers/positional.goose` — `positional`
+- `src/parsers/sentinel.goose` — `sentinel`
+
+The sentinel is a good advanced example. It records parser-built text with
+`recordComposed`, advances past the marker and the entire rest of the token
+list, and therefore prevents later command selection without any core-specific
+branch.
+
+## Testing an extension
+
+Typecheck the program and exercise both the claimed and no-match paths:
+
+```goose
+assert(gander::parse(cli, ["tool", "build", "app", "#define", "FAST=1"]));
+assert(!gander::parse(cli, ["tool", "build", "app", "#define"]));
+assert(gander::parseError().len > 0);
+```
+
+Use `gander::parse` when a test only needs parse success or failure, and `run`
+when it also needs callback output. See `test/registry.goose` for the full
+example.

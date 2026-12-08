@@ -16,7 +16,7 @@ recursive fn list(command: Command, depth: i64, out: u8[>..]&) {
     }
     for argument in command._arguments {
         for i in depth + 1 { format(out, "    "); }
-        if argument.kind == ArgumentKind.positional {
+        if argument.role == ArgumentRole.positional {
             let name: u8[>..] = argument.name;
             name.to_upper();
             format(out, name, "    ", argument.desc, "\n");

@@ -1,13 +1,20 @@
 import std;
 import gander from "..";
 
+enum parsing::parsers {
+    flag,
+    option,
+    positional,
+    sentinel,
+}
+
 struct Point {
     x: i64,
     y: i64,
 }
 
 // A custom type is converted by a `validation::parse` overload when the handler
-// calls the two-argument form of `gander::getArg`.
+// calls `getArg<T>`.
 fn validation::parse(text: const u8[:], _: Point) -> Point {
     let parts = split(text, ':');
     assert(parts.len == 2);
@@ -21,16 +28,16 @@ struct Level {
     value: i64,
 }
 
-// An explicit conversion function can have any name and replaces `parse` in
-// the three-argument form of `gander::getArg`.
+// An explicit conversion function can have any name and is passed to
+// `getArg<T>`.
 fn customParsers::parseLevel(text: const u8[:], _: Level) -> Level {
     let value, ok = parse_int(text);
     assert(ok);
     Level { value }
 }
 
-// Custom defaults are stored through their text form, so a repr overload
-// makes the default parseable again.
+// Custom defaults are stored through their text form, so a repr overload makes
+// the default parseable again.
 fn validation::repr(level: Level) -> u8[>..] {
     str(level.value)
 }
@@ -55,26 +62,31 @@ enum CLI {
     },
 }
 
-fn exec(args) { print("root") }
-fn exec(_: CLI.point, args: ArgumentValues) {
-    let point = args.getArg<Point>("point");
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);
+    gander::defaultHandleHelp(ctx);
+    print("root")
+}
+
+fn exec(_: CLI.point, ctx: ExecContext&) {
+    let point = ctx.getArg<Point>("point");
     print(
         "point: ",
         point.x,
         ",",
         point.y,
         " label=",
-        args.getArg<const u8[:]>("label"),
+        ctx.getArg<const u8[:]>("label"),
         " scale=",
-        args.getArg<i64>("scale"),
+        ctx.getArg<i64>("scale"),
         " verbose=",
-        args.getArg<bool>("verbose"),
+        ctx.getArg<bool>("verbose"),
     );
 }
 
-fn exec(_: CLI.level, args: ArgumentValues) {
-    let level = args.getArg<Level>("level", customParsers::parseLevel);
-    print("level: ", level.value, " provided=", args.isProvided("level"));
+fn exec(_: CLI.level, ctx: ExecContext&) {
+    let level = ctx.getArg<Level>("level", customParsers::parseLevel);
+    print("level: ", level.value, " provided=", ctx.isProvided("level"));
 }
 
 fn main() {

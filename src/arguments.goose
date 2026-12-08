@@ -30,85 +30,47 @@ fn argumentTypeValid(argumentType: const u8[:], value: const u8[:]) -> bool {
     true
 }
 
+// Build a required argument. Each argument file supplies the parser variant
+// and role that belong to its syntax.
 fn makeRequiredArgument<T>(
     name: const u8[:],
-    kind: ArgumentKind,
+    kind: parsing::parsers,
+    role: ArgumentRole,
     desc: const u8[:] = "",
+    meta: const u8[:] = "",
 ) -> Argument {
     Argument {
         name,
         desc,
         kind,
+        role,
+        meta,
         argumentTypeName(default<T>()),
         "",
         true,
     }
 }
 
+// Build an argument with a default. Defaults are stored as text and converted
+// again when the handler reads the value.
 fn makeDefaultArgument<T>(
     name:  const u8[:],
-    kind:  ArgumentKind,
+    kind:  parsing::parsers,
+    role:  ArgumentRole,
     value: T,
     desc:  const u8[:] = "",
+    meta:  const u8[:] = "",
 ) -> Argument {
-    // Defaults are stored as text and converted again when the handler reads
-    // the value. Persist immediately so the slice stays valid after the
-    // temporary `repr` buffer dies.
     Argument {
         name,
         desc,
         kind,
+        role,
+        meta,
         argumentTypeName(default<T>()),
         persistArgumentText(validation::repr(value)),
         false,
     }
-}
-
-// Declare a required positional argument.
-fn positional<T>(
-    name: const u8[:],
-    desc: const u8[:] = "",
-) -> Argument {
-    makeRequiredArgument<T>(name, ArgumentKind.positional, desc)
-}
-
-// Declare a positional argument whose value defaults when omitted.
-//
-// A `const u8[:]` default is passed with the three-argument form so it is not
-// confused with a description: `positional<const u8[:]>("name", value, desc)`.
-fn positional<T>(
-    name:  const u8[:],
-    value: T,
-    desc:  const u8[:] = "",
-) -> Argument {
-    makeDefaultArgument<T>(name, ArgumentKind.positional, value, desc)
-}
-
-// Declare a required value option.
-fn option<T>(
-    name: const u8[:],
-    desc: const u8[:] = "",
-) -> Argument {
-    makeRequiredArgument<T>(name, ArgumentKind.option, desc)
-}
-
-// Declare a value option with a default.
-//
-// A `const u8[:]` default is passed with the three-argument form so it is not
-// confused with a description: `option<const u8[:]>("name", value, desc)`.
-fn option<T>(
-    name:  const u8[:],
-    value: T,
-    desc:  const u8[:] = "",
-) -> Argument {
-    makeDefaultArgument<T>(name, ArgumentKind.option, value, desc)
-}
-
-fn flag(
-    name: const u8[:],
-    desc: const u8[:] = "",
-) -> Argument {
-    makeDefaultArgument<bool>(name, ArgumentKind.flag, false, desc)
 }
 
 // Build an argument list from declarations. Declaration order is preserved and
@@ -129,12 +91,15 @@ fn arguments(args: Argument[:]) -> Argument[:] {
         let input = args[i];
         let name = persistArgumentText(input.name);
         let desc = persistArgumentText(input.desc);
+        let meta = persistArgumentText(input.meta);
         let typeName = persistArgumentText(input.typeName);
         let defaultText = persistArgumentText(input.defaultText);
         items[i] = Argument {
             name,
             desc,
             input.kind,
+            input.role,
+            meta,
             typeName,
             defaultText,
             input.required,
@@ -190,36 +155,4 @@ fn parseInteger(value: const u8[:]) -> ParsedInteger {
 
 fn validArgumentValue(argument: Argument, value: const u8[:]) -> bool {
     argumentTypeValid(argument.typeName, value)
-}
-
-/**********************/
-/* Handler accessors  */
-/**********************/
-
-fn getValue(args: ArgumentValues&, name: const u8[:]) -> ArgumentValue {
-    let argument = get(args, name);
-    if !argument { abort("unknown argument name"); }
-    assert(argument);
-    argument
-}
-
-// Return a parsed argument by name, converting a custom value with `parser`.
-// The function value is passed after the named arguments:
-// `getArg<CustomType>(args, "name", parseCustom)`.
-fn getArg<T, F: fn(const u8[:], T) -> T>(
-    args: ArgumentValues&,
-    name: const u8[:],
-) -> T {
-    F(args.getValue(name).text, default<T>())
-}
-
-// Return a parsed argument by name. A `validation::parse` overload for `T`
-// does the conversion.
-fn getArg<T>(args: ArgumentValues&, name: const u8[:]) -> T {
-    getArg<T>(args, name, validation::parse)
-}
-
-// Whether the argument was explicitly present in the input.
-fn isProvided(args: ArgumentValues&, name: const u8[:]) -> bool {
-    args.getValue(name).provided
 }

@@ -1,0 +1,179 @@
+# Migrating from v1
+
+Gander v2 replaces the whole-argv custom parser API with a user-defined parser
+registry, replaces `ArgumentValues` with an `ExecContext`, and moves the root
+callback after parsing. This page lists the breaking changes and how to express
+the same program with the v2 API.
+
+v1.0.1 is the last release with the old API. The v2 API is unstable until v2.0.0
+is released.
+
+## Define a parser registry
+
+Every program that imports Gander now defines `parsing::parsers`. A CLI that uses
+only Gander's default argument files declares:
+
+```goose
+enum parsing::parsers {
+    flag,
+    option,
+    positional,
+    sentinel,
+}
+```
+
+Add extension variants to the same enum. There is no runtime registry.
+
+## Replace `ArgumentKind` with a parser variant
+
+v1 declared arguments with an `ArgumentKind`:
+
+```goose
+// v1
+positional<const u8[:]>("directory"),
+flag("verbose"),
+```
+
+The declaration helpers keep their names, but `Argument.kind` is now a
+`parsing::parsers` variant. A custom argument file supplies a declaration helper
+that passes its own variant to `makeRequiredArgument` or
+`makeDefaultArgument`:
+
+```goose
+// v2
+fn hashOption(name: const u8[:], desc: const u8[:] = "") -> Argument {
+    gander::makeRequiredArgument<const u8[:]>(
+        name,
+        parsing::parsers.hashOption,
+        gander::ArgumentRole.named,
+        desc,
+    )
+}
+```
+
+`ArgumentRole` is the core-facing role (`positional` or `named`) used for
+precedence and help, not a syntax kind.
+
+## Replace the whole-argv custom parser
+
+The v1 `run` overload accepted a compile-time function:
+
+```goose
+// v1
+fn customParser(command: gander::Command&, args: u8[:][:]) -> bool {
+    gander::parse(command, args)
+}
+
+cli.run<CLI>(customParser);
+```
+
+That overload is removed. A custom syntax is now one argument file with a
+`parsing::parser` overload:
+
+```goose
+// v2
+fn parsing::parser(
+    _:        parsing::parsers.hashOption,
+    argument: gander::Argument,
+    ctx:      gander::ParserContext&,
+) -> gander::ParserResult {
+    // Recognize the token, call ctx.record and ctx.advance, then return
+    // ParserResult.matched. Return ParserResult.noMatch without mutating.
+    gander::ParserResult.noMatch
+}
+```
+
+The core owns flat dispatch over `parsing::parsers`; parsers do not call one
+another. `recordCommand`, `recordOption`, `recordFlag`, `recordPositional`, and
+`setParseError` from v1 are replaced by `ctx.record`, `ctx.recordComposed`,
+`ctx.fail`, and `ctx.requestHelp`.
+
+## Replace `ArgumentValues` with `ExecContext`
+
+Handlers no longer receive a name-keyed dictionary:
+
+```goose
+// v1
+fn exec(_: CLI.serve, values: ArgumentValues) {
+    print(gander::get<const u8[:]>(values, "directory"));
+    if gander::isProvided(values, "directory") {
+        print(" supplied");
+    }
+}
+```
+
+They receive an `ExecContext&`:
+
+```goose
+// v2
+fn exec(_: CLI.serve, ctx: ExecContext&) {
+    print(ctx.getArg<const u8[:]>("directory"));
+    if ctx.isProvided("directory") {
+        print(" supplied");
+    }
+}
+```
+
+The mapping is:
+
+| v1 | v2 |
+| --- | --- |
+| `gander::get<T>(values, name)` | `ctx.getArg<T>(name)` |
+| `gander::get<T>(values, name, parser)` | `ctx.getArg<T>(name, parser)` |
+| `gander::isProvided(values, name)` | `ctx.isProvided(name)` |
+| `ArgumentValues` | `ExecContext&` |
+
+Global arguments are new. Declare them through the third parameter of `CLI<T>`
+and read them with `ctx.getGlobal<T>` and `ctx.isGlobalProvided`:
+
+```goose
+let cli .= gander::CLI<CLI>(
+    "my-tool",
+    "Example CLI",
+    arguments([option<const u8[:]>("profile", "dev", "Profile name")]),
+);
+```
+
+## Move custom conversion into `validation`
+
+v1 used a global `fn parse(const u8[:]) -> T` for a custom type. v2 uses the
+`validation` namespace and passes a type tag:
+
+```goose
+// v2
+fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint {
+    // ...
+}
+```
+
+`validation::repr` renders a custom default back to text. Use the explicit
+`ctx.getArg<T>(name, conversion)` form when the conversion function has another
+name.
+
+## Root callback timing and lifecycle
+
+The v1 root callback had the form `fn exec(args)` and ran before parsing. The v2
+root callback has the form `fn exec(ctx: ExecContext&)` and runs after parsing
+and validation on every invocation, including failures and help requests.
+
+v1 printed errors and help automatically after the root callback. v2 does not
+print, stop, or exit on its own. Call the default handlers from the root
+callback:
+
+```goose
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);
+    gander::defaultHandleHelp(ctx);
+}
+```
+
+`defaultHandleErrors` and `defaultHandleHelp` are ordinary helpers. A custom
+handler can inspect `ctx.error` or `ctx.helpRequested` and call `gander::stop()`
+or `gander::exit(code)` itself.
+
+## Remove custom parser state helpers
+
+If a v1 custom parser only wrapped the default parser, delete it and call
+`gander::parse` or `run` directly. If it added a token syntax, split it into
+declaration helper, parser overload, and documentation, as described in
+[Custom parsers](custom-parsers.md).

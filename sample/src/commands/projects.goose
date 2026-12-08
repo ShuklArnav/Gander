@@ -34,40 +34,40 @@ enum ProjectCommands {
     },
 }
 
-fn exec(_: ProjectCommands.list, args: ArgumentValues) {
+fn exec(_: ProjectCommands.list, ctx: ExecContext&) {
     print(
         "List projects: owner=",
-        args.getArg<const u8[:]>("owner"),
+        ctx.getArg<const u8[:]>("owner"),
         " includeArchived=",
-        args.getArg<bool>("all"),
+        ctx.getArg<bool>("all"),
     )
 }
 
-fn exec(_: ProjectCommands.create, args: ArgumentValues) {
+fn exec(_: ProjectCommands.create, ctx: ExecContext&) {
     print(
         "Create project: name=",
-        args.getArg<const u8[:]>("name"),
+        ctx.getArg<const u8[:]>("name"),
         " owner=",
-        args.getArg<const u8[:]>("owner"),
+        ctx.getArg<const u8[:]>("owner"),
         " ownerProvided=",
-        args.isProvided("owner"),
+        ctx.isProvided("owner"),
         " template=",
-        args.getArg<const u8[:]>("template"),
+        ctx.getArg<const u8[:]>("template"),
         " private=",
-        args.getArg<bool>("private"),
+        ctx.getArg<bool>("private"),
         " positionalProvided=",
-        args.isProvided("name"),
+        ctx.isProvided("name"),
     )
 }
 
-fn exec(_: ProjectCommands.show, args: ArgumentValues) {
-    print("Show project: ", args.getArg<const u8[:]>("project"))
+fn exec(_: ProjectCommands.show, ctx: ExecContext&) {
+    print("Show project: ", ctx.getArg<const u8[:]>("project"))
 }
-fn exec(_: ProjectCommands.archive, args: ArgumentValues) {
+fn exec(_: ProjectCommands.archive, ctx: ExecContext&) {
     print(
         "Preview archive: project=",
-        args.getArg<const u8[:]>("project"),
+        ctx.getArg<const u8[:]>("project"),
         " confirmed=",
-        args.getArg<bool>("force"),
+        ctx.getArg<bool>("force"),
     )
 }

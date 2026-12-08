@@ -12,15 +12,16 @@ Gander is an extremely thin wrapper with out-of-the-box-like defaults.
   a cage. Commands, argument declarations, parsing, validation, help, and
   dispatch are ordinary Goose types and functions that users can reuse, wrap,
   replace, or compose.
-- Parsing and validation are separate concerns. Parsing recognizes token
-  syntax and preserves the raw input. Validation resolves that ordered result
-  against the declared command tree, argument kinds, defaults, and value types.
+- Parsing and validation are separate concerns. The parser core walks the
+  argument tokens once, keeps the current command schema active, and asks the
+  declared parser for each argument to claim tokens. Validation is conversion:
+  `validation::parse` turns recorded text into the declared value type.
 - There is no internal/external API split. If Gander can do something, a user
   can do it too. Gander is meant to be a foundation for other Goose libraries
   as well as for complete CLIs; a library can add Windows-style parsing, for
   example, and users can combine it with Gander's defaults.
 - Defaults are conventions, not constraints. The built-in Unix/GNU-style
-  parser, argument helpers, validation, and help output are starting points
+  parsers, argument helpers, validation, and help output are starting points
   that users can compose with their own implementations.
 
 > [!WARNING]
@@ -30,27 +31,37 @@ Gander is an extremely thin wrapper with out-of-the-box-like defaults.
 ## Features
 
 - Define commands and nested subcommands with enum variants and fields.
-- Parse flags, value options, and required positional arguments.
+- Parse flags, value options, required positionals, and trailing sentinel
+  arguments.
 - Add short descriptions, long descriptions, and nested help output.
-- Dispatch through typed `exec` overloads that receive name-keyed argument values.
+- Dispatch through typed `exec` overloads that receive an `ExecContext&`.
+- Read command values with `getArg<T>` and global values with `getGlobal<T>`.
 - Declare required or defaulted text, integer, and boolean arguments.
-- Convert custom argument types with a parser function and read every value
-  through one generic `getArg<T>` accessor.
+- Convert custom argument types with a `validation::parse` overload or an
+  explicit conversion function.
 - Compose custom parser registries, argument declarations, and validation with
   the defaults.
 
 ## Requirements
 
-The only requirement is Goose v2026.4 (runtime dce889723a23) or later.
+The only requirement is Goose v2026.5 or later.
 
 ## Quick start
 
-Create a Goose program that imports Gander, describes the command tree
-with enums, and defines an overload for every value that should execute.
-Command variants declare arguments by name in an `Argument[:]` list:
+Create a Goose program that imports Gander, defines the parser variants the CLI
+uses, and describes the command tree with enums:
 
 ```goose
 import gander from "https://github.com/ShuklArnav/Gander@latest";
+
+// Add the default Gander parsers you want. `flag`, `option`, `positional`, and
+// `sentinel` are supplied by Gander's default argument files.
+enum parsing::parsers {
+    flag,
+    option,
+    positional,
+    sentinel,
+}
 
 enum CLI {
     hello {
@@ -63,10 +74,15 @@ enum CLI {
     },
 }
 
-fn exec(args) {}
-fn exec(_: CLI.hello, args: ArgumentValues) {
-    print("Hello ", args.getArg<const u8[:]>("name"), "!");
-    if args.getArg<bool>("loud") {
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);
+    gander::defaultHandleHelp(ctx);
+    print("Starting");
+}
+
+fn exec(_: CLI.hello, ctx: ExecContext&) {
+    print("Hello ", ctx.getArg<const u8[:]>("name"), "!");
+    if ctx.getArg<bool>("loud") {
         print("Hello loudly!");
     }
 }
@@ -77,73 +93,114 @@ fn main() {
 }
 ```
 
-`arguments([ ... ])` returns a declaration-order `Argument[:]` list.
-`ArgumentValues` is the dictionary passed to handlers.
+`arguments([ ... ])` returns a declaration-order `Argument[:]`. Declaration
+order also sets positional order.
+
+## Parser registry
+
+The user owns `parsing::parsers`. Each variant names a syntax that an argument
+can use. Gander's default argument files provide `flag`, `option`, `positional`,
+and `sentinel`, so a CLI that uses only the defaults declares those four
+variants.
+
+An extension library adds a variant and a matching `parsing::parser` overload:
+
+```goose
+enum parsing::parsers {
+    flag,
+    option,
+    positional,
+    sentinel,
+    windowsFlag,
+}
+
+fn windowsFlag(name: const u8[:], desc: const u8[:] = "") -> Argument {
+    gander::makeDefaultArgument<bool>(
+        name,
+        parsing::parsers.windowsFlag,
+        gander::ArgumentRole.named,
+        false,
+        desc,
+    )
+}
+
+fn parsing::parser(
+    _:        parsing::parsers.windowsFlag,
+    argument: gander::Argument,
+    ctx:      gander::ParserContext&,
+) -> gander::ParserResult {
+    let current = ctx.token();
+    if current.len < 2 || current[0] != '/' {
+        return gander::ParserResult.noMatch;
+    }
+    if current[1..] != argument.name {
+        return gander::ParserResult.noMatch;
+    }
+
+    ctx.record(argument.name, "true");
+    ctx.advance();
+    gander::ParserResult.matched
+}
+```
+
+Dispatch is compile-time and flat: the core expands the user's
+`parsing::parsers` enum and calls the matching `parsing::parser` overload. A
+parser never calls another parser as a fallback. See
+[Custom parsers](docs/custom-parsers.md).
 
 ## Parsing and validation
 
-Gander treats parsing and validation as separate stages:
+Gander treats parsing and conversion as separate stages:
 
-- **Parsing** recognizes the syntax of individual tokens. It does not need to
-  know the declared command tree; it produces an ordered parse result with the
-  raw token text and whatever structure the syntax exposes, such as an option
-  name, an inline value, or a bare word.
-- **Validation** walks that result against the command tree. It decides whether
-  a bare word selects a subcommand or fills a positional, whether an option is
-  declared and has the right kind, whether a required value is present, and how
-  the recorded text converts to the declared type.
-- `validation::parse` is the conversion hook used during validation. It is not
-  the parser stage.
+- **Parsing** is the single-pass token loop. It walks `argv` once and keeps the
+  active command schema. For each token it tries the command's named parsers,
+  then child selection, then positionals, then reports an error.
+- **Validation** checks required arguments after parsing and applies defaults.
+  `validation::parse` is the conversion hook used when a handler reads a value;
+  it is not the parser stage.
 
-The parser API is being redesigned around this boundary. See
-[REPOSITORY_DIRECTION.md](REPOSITORY_DIRECTION.md) for the plan.
+Global arguments are declared on the root command through
+`CLI<T>(name, desc, rootArguments)`. They are parsed only while the root schema
+is active, before a subcommand is selected. Child callbacks read them with
+`getGlobal<T>`.
 
-`run<T>(command)` uses Gander's default parser, which reads the process
-arguments; `run<T>(command, args)` accepts an explicit argument list. To
-provide a parser, pass a compile-time function value to `run<T, F>`:
+`run<T>(command)` uses the process arguments; `run<T>(command, args)` accepts
+an explicit argument list. `parse(command, args)` runs the same parser and
+validation without dispatching callbacks, and `parseError()` returns the last
+standalone parse error.
 
-```goose
-fn customParser(command: gander::Command&, args: u8[:][:]) -> bool {
-    gander::parse(command, args)
-}
+## Execution lifecycle
 
-cli.run<CLI>(customParser);
-```
+After parsing and validation, Gander calls the root `fn exec(ctx: ExecContext&)`
+overload on every invocation, including parse failures and help requests. The
+root context contains the global values, the selected command, a singular
+`error`, and help state.
 
-> [!NOTE]
-> The whole-argv custom parser API shown above is provisional and is being
-> replaced by a token-oriented parser registry. It remains documented until
-> the redesign lands.
-
-The parser signature is
-`fn(Command&, u8[:][:]) -> bool`. It receives the command tree and a copy of
-the argument list, and returns whether parsing succeeded. Custom parsers
-can populate dispatch state with `recordCommand`, `recordOption`,
-`recordFlag`, and `recordPositional`, or report failure with
-`setParseError`. Gander validates required arguments and converts recorded
-values before calling handlers. Use `requestHelp(command)` to display help
-without dispatching callbacks.
-
-After parsing and validation succeed without a help request, Gander calls
-the overload for each selected command in root-to-leaf order. The root
-`fn exec(args)` overload runs first on every invocation, before parsing, so it
-also runs when parsing fails or help is requested. Command callbacks receive
-the variant's `ArgumentValues` dictionary:
+The root callback decides how to react. Gander never prints a parse error, stops
+dispatch, or exits on its own:
 
 ```goose
-fn exec(_: CLI.hello, args: ArgumentValues) {
-    print(args.getArg<const u8[:]>("name"));
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);  // print the error and stop on failure
+    gander::defaultHandleHelp(ctx);    // print help and stop on a help request
+    print("Starting");
 }
 ```
 
-A selected group command is called even when no child command is selected.
-Parse errors, conversion failures, and help requests display output and skip
-the command callbacks.
+`defaultHandleErrors` and `defaultHandleHelp` are ordinary helpers. A custom
+handler can inspect `ctx.error` or `ctx.helpRequested` and call `gander::stop()`
+itself. `stop()` does not abort the callback that calls it; use
+`gander::shouldStop()` when later code in the same root callback should be
+skipped. Call `gander::exit(code)` when a callback should end the process.
+
+If dispatch is not stopped, Gander calls the selected command callbacks in
+root-to-leaf order. A selected group command is called even when no child
+command is selected.
 
 ## Command model
 
-The top-level enum supplies the root command. Each variant becomes a
-subcommand name.
+The top-level enum supplies the subcommands of the root command. Each variant
+becomes a command name.
 
 ```goose
 enum CLI {
@@ -171,36 +228,39 @@ enum ServerCommands {
     },
 }
 
-fn exec(args) {}
-fn exec(_: CLI.serve, _args: ArgumentValues) {}
-fn exec(_: ServerCommands.start, args: ArgumentValues) {
-    print("Serving ", args.getArg<const u8[:]>("config"), " on ",
-        args.getArg<i64>("port"));
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);
+    gander::defaultHandleHelp(ctx);
 }
-fn exec(_: ServerCommands.stop, _args: ArgumentValues) {}
+
+fn exec(_: CLI.serve, _ctx: ExecContext&) {}
+fn exec(_: ServerCommands.start, ctx: ExecContext&) {
+    print("Serving ", ctx.getArg<const u8[:]>("config"), " on ",
+        ctx.getArg<i64>("port"));
+}
+fn exec(_: ServerCommands.stop, _ctx: ExecContext&) {}
 ```
 
 - `shortdesc` and `desc` control command help text.
 - `commands` names a nested enum type.
-- `arguments` is an `Argument[:]` list built from named argument declarations.
+- `arguments` is an `Argument[:]` list built from argument declarations.
 - Variant names become command names without additional conversion.
 
-`arguments([ ... ])` returns a declaration-order `Argument[:]`; it validates
-duplicate names and copies the declarations into pooled storage. `ArgumentValues`
-is the handler's name-keyed dictionary. Positional declarations retain their
-order. Use
-`positional<T>(name, desc?)` and `option<T>(name, desc?)` for required values,
-and the `positional<T>(name, value, desc?)` and `option<T>(name, value, desc?)`
-overloads for values with defaults. A text default uses the three-argument form
-so it is not read as a description:
-`positional<const u8[:]>("name", "world", "")`.
-`flag(name, desc?)` declares a boolean flag that defaults to `false`.
-Handlers read values with `getArg<T>(args, name)`: use `getArg<const u8[:]>`,
-`getArg<bool>`, or `getArg<i64>` for the built-in types, and check explicit
-presence with `isProvided(args, name)`. Accessors fail for unknown names, and
-the typed accessors fail when the stored text cannot be converted.
-Value options and positionals without defaults are required. Use
-`arguments([])` for commands with no arguments.
+`arguments([ ... ])` validates duplicate names and copies declarations into
+pooled storage. Use `positional<T>(name, desc?)` and `option<T>(name, desc?)`
+for required values, and the `positional<T>(name, value, desc?)` and
+`option<T>(name, value, desc?)` overloads for defaults. A text default uses the
+three-argument form so it is not read as a description:
+`positional<const u8[:]>("name", "world", "")`. `flag(name, desc?)` declares a
+boolean flag that defaults to `false`. `sentinel(name, marker, desc?)` captures
+its marker and every token after it.
+
+Read command values with `ctx.getArg<T>(name)` and check explicit presence with
+`ctx.isProvided(name)`. Read root values with `ctx.getGlobal<T>(name)` and
+`ctx.isGlobalProvided(name)`. Accessors abort for an unknown name; typed
+accessors abort when recorded text cannot be converted. Value options and
+positionals without defaults are required. Use `arguments([])` for commands with
+no arguments.
 
 ### Custom argument types
 
@@ -230,30 +290,25 @@ enum CLI {
     },
 }
 
-fn exec(_: CLI.connect, args: ArgumentValues) {
-    let endpoint = args.getArg<Endpoint>("endpoint");
+fn exec(_: CLI.connect, ctx: ExecContext&) {
+    let endpoint = ctx.getArg<Endpoint>("endpoint");
     print(endpoint.host, ":", endpoint.port);
 }
 ```
 
-The parser can have any name when it is passed to the three-argument form:
-`getArg<Endpoint>(args, "endpoint", parseEndpoint)`. This is the general form
-and accepts any function with the matching signature. Custom defaults are stored
-through their text form, so define
+A conversion function can have any name when it is passed to the two-argument
+form: `ctx.getArg<Endpoint>("endpoint", parseEndpoint)`. Custom defaults are
+stored through their text form, so define
 `fn validation::repr(value: T) -> u8[>..]` for a custom type whose default
 should parse back predictably.
 
-A flag is written as `--name`; a value option accepts either `--name=value`
-or a value in the next token. `--` ends option parsing, and `-h`/`--help`
-print help. Positionals are ordered as declared in the `arguments` list.
-The default parser rejects unknown options, invalid typed values, missing
-required arguments, and extra positionals. A defaulted group positional can
-be omitted before a child command; a matching child command name takes
-precedence over remaining optional positionals. The root `fn exec(args)`
-callback runs on every invocation, before parsing, so it also runs for help and
-parse failures. After successful parsing without a help request, Gander calls
-each selected command in root-to-leaf order; a selected group callback still
-runs when no child is selected. `parseError` provides parse-error information.
+A flag is written as `--name`; a value option accepts either `--name=value` or
+a value in the next token. `--` ends named parsing, and `-h`/`--help` request
+help. Positionals are ordered as declared in the `arguments` list. The default
+parser rejects unknown options, invalid typed values, missing required
+arguments, and extra positionals. A defaulted positional can be omitted before a
+child command; a matching child command name takes precedence over remaining
+optional positionals.
 
 ## Running the example
 
@@ -273,8 +328,9 @@ Running `goose command1` with --some=7 scope=team-a
 Running `goose command1 subcommand1` with input.txt
 ```
 
-With `--help` or `-h` in the argument list passed to `run`, Gander prints the
-current command tree instead of calling the selected command callbacks.
+With `--help` or `-h` in the argument list passed to `run`, the root callback
+receives a help request. Calling `defaultHandleHelp` prints the current command
+tree and stops command callbacks.
 
 ## Project layout
 
@@ -283,16 +339,26 @@ gander.goose        Public package entry point
 src/
     init.goose      Namespace bootstrap and public reexports
     model.goose     Core types, pools, and command links
-    arguments.goose Argument declarations and value accessors
-    defaults.goose  Default conversions for built-in argument types
+    arguments.goose Argument declarations and text conversion
+    context.goose   Parser/exec contexts, value access, and lifecycle
+    defaults.goose  Default conversions for built-in value types
     commands.goose  Command-tree construction from enum reflection
-    parser.goose    Parse state, default parser, and validation
+    parser.goose    Parser dispatch, single-pass token loop, and validation
     help.goose      Help formatting
     run.goose       Argument resolution, dispatch, and run overloads
+    parsers/
+        flag.goose       Boolean flag declaration and parser
+        option.goose     Value option declaration and parser
+        positional.goose Positional declaration and parser
+        sentinel.goose   Trailing capture declaration and parser
 test/
-    test.goose      Focused integration example
-    parse.goose     Parser and validation integration example
-    custom.goose    Custom argument type and conversion integration example
+    test.goose       Command construction and dispatch example
+    parse.goose      Parser, global option, and validation example
+    global.goose     Global positional and option example
+    custom.goose     Custom argument type and conversion example
+    registry.goose   Custom parser variant example
+    lifecycle.goose  Stop, error, and help lifecycle example
+    sentinel.goose   Trailing capture example
 ```
 
 ## Contributing
@@ -313,3 +379,4 @@ See the guides in [`docs/`](docs/README.md):
 - [Argument parsing](docs/argument-parsing.md)
 - [Custom parsers](docs/custom-parsers.md)
 - [API reference](docs/api-reference.md)
+- [Migrating from v1](docs/migration.md)

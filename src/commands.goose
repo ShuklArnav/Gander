@@ -27,20 +27,25 @@ fn make(
 /* The Root `Command` */
 /**********************/
 
-// Create the root `Command`.
+// Create the root `Command`. Root arguments are global: they are parsed while
+// the root schema is active, before a child command is selected.
 fn CLI(
-    name: const u8[:],
-    desc: const u8[:] = "",
+    name:          const u8[:],
+    desc:          const u8[:] = "",
+    rootArguments: Argument[:] = arguments([]),
 ) -> Command& {
-    make(name, "", desc)
+    let root .= make(name, "", desc);
+    addArguments(root, rootArguments);
+    root
 }
 
 // Create the root `Command` from an enum type.
 fn CLI<T>(
-    name: const u8[:],
-    desc: const u8[:] = "",
+    name:          const u8[:],
+    desc:          const u8[:] = "",
+    rootArguments: Argument[:] = arguments([]),
 ) -> Command& {
-    CLI(name, desc).command<T>()
+    CLI(name, desc, rootArguments).command<T>()
 }
 
 /**********************/
@@ -114,7 +119,7 @@ fn appendArgument(command: Command&, argument: Argument) {
     command._arguments = argumentPool.realloc_slice(command._arguments, index + 1);
     command._arguments[index] = argument;
 
-    if argument.kind == ArgumentKind.positional {
+    if argument.role == ArgumentRole.positional {
         let positionalIndex = command._positionals.len;
         command._positionals = indexPool.realloc_slice(
             command._positionals,

@@ -1,16 +1,32 @@
 # Repository direction
 
-This document records the intended direction for Gander after the current
-whole-argv custom parser API is removed. It is a design note, not a description
-of code that has already landed. No implementation should start until the open
-questions below are resolved.
+This document is the design record for Gander's v2 parser redesign. The core
+redesign has landed in the source tree. Help rendering refinements and optional
+strict grammar modes remain future work; see [PLAN.md](PLAN.md).
 
 The guiding sentence is:
 
 > Gander is an extremely thin wrapper with out-of-the-box-like defaults.
 
-Gander should ship a complete default CLI experience while exposing every piece
-of the machinery as composable, public Goose code.
+Gander ships a complete default CLI experience while exposing every piece of the
+machinery as composable, public Goose code.
+
+## Implementation status
+
+| Area | Status |
+| --- | --- |
+| User-defined `parsing::parsers` registry | Implemented |
+| Flat `parsing::parser` dispatch | Implemented |
+| `ParserContext` and `ParseSession` | Implemented |
+| `ExecContext` and separate local/global namespaces | Implemented |
+| Single-pass command-aware token loop | Implemented |
+| Required checks, defaults, and text conversion | Implemented |
+| Root `exec` after parsing; explicit stop/exit | Implemented |
+| Default `flag`, `option`, `positional` files | Implemented |
+| `sentinel` argument file | Implemented |
+| Old whole-argv parser API and `ArgumentValues` | Removed |
+| Syntax-aware help rendering | Deferred |
+| Strict argument-order and other policy modes | Deferred |
 
 ## Finalized decisions
 
@@ -26,23 +42,24 @@ of the machinery as composable, public Goose code.
 
 2. **Parser variants carry semantic roles.**
    `ArgumentKind` is removed. `Argument.kind` is a `parsing::parsers` variant.
-   A style that supports several roles provides separate variants, for example
-   a third-party `windowsFlag` and `windowsOption`. A positional parser can
-   usually reuse the ordinary positional behaviour.
+   A style that supports several roles provides separate variants, for example a
+   third-party `windowsFlag` and `windowsOption`. `ArgumentRole` remains an
+   internal-facing role (`positional` or `named`) that the core uses for
+   precedence and help.
 
 3. **Parser dispatch is compile-time and flat.**
    The core expands the parser enum and calls the matching `parsing::parser`
    overload. Parsers do not call one another as fallbacks.
 
 4. **Parsers receive their own context type.**
-   Parsers and `exec` callbacks use different context types. A parser context
-   exposes the `Argument` definition, current token, token index, lookahead,
-   consumed-token tracking, and result recording.
+   `ParserContext` exposes the current token, token index, lookahead, remaining
+   tokens, the current command, result recording, error reporting, and help
+   requests. It does not expose `exec` values.
 
 5. **The context API replaces `ArgumentValue`/`ArgumentValues`.**
-   `getArg<T>` becomes a context method. `ArgumentValue.provided` disappears;
-   `isProvided` is resolved through context. The exact context shape is still
-   being designed.
+   `getArg<T>` and `isProvided` are context accessors. `ArgumentValue` no longer
+   exists. Text values live in an `ArgumentSet`; provided state is tracked per
+   name in that set.
 
 6. **Variant matching uses `match` with `const for`.**
    The parser core matches `Argument.kind` against `parsing::parsers` variants
@@ -52,12 +69,16 @@ of the machinery as composable, public Goose code.
 7. **`Argument` is the stable core type.**
    Argument types are vertical slices. A file that defines a `flag` argument
    provides its `flag(...)` declaration helper, its `parsing::parser` overload,
-   and documentation telling the user to add `flag { ... }` to
-   `parsing::parsers`. Several argument files can live in one directory.
+   and documentation telling the user to add `flag` to `parsing::parsers`.
+   Several argument files live in one directory.
+
+   Text metadata for a parser variant, such as a sentinel marker, is stored on
+   `Argument.meta` rather than in the enum payload. Goose cannot safely copy a
+   text payload from a caller-owned array into pooled declaration storage.
 
 8. **`validation::*` is conversion only.**
    Parsing uses the schema directly. `validation::parse` converts recorded text
-   into a declared value type.
+   into a declared value type. `validation::repr` renders a default back to text.
 
 9. **The core algorithm is token-driven.**
    The core walks `argv` once and tracks the current command. It does not split
@@ -65,22 +86,22 @@ of the machinery as composable, public Goose code.
    policy can be added as a mode, not as the default algorithm.
 
 10. **Global arguments are root-only and appear before a subcommand.**
-    Global and command arguments live in different namespaces. Children can read
-    global arguments through their context. Gander does not restrict whether a
-    child treats them as read-only.
+    Global and command arguments live in different namespaces. Children read
+    global arguments through `getGlobal`/`isGlobalProvided`. Gander does not
+    restrict whether a child treats them as read-only.
 
 11. **Root `exec` runs after parsing on every invocation.**
-    It receives one context value containing global arguments, the selected
-    command if one was selected, a singular `error`, and help state.
+    It receives an `ExecContext` containing global arguments, the selected
+    command, a singular `error`, and help state.
 
 12. **Error and help handling are explicit defaults.**
-    The root callback is responsible for calling `defaultHandleErrors` or the
-    default help handler. Gander does not print or act automatically. If the user
+    The root callback is responsible for calling `defaultHandleErrors` or
+    `defaultHandleHelp`. Gander does not print or act automatically. If the user
     does nothing, Gander assumes the user handled the situation.
 
 13. **Help rendering improvements are deferred.**
-    Parser metadata such as `helpPrefix` is still useful, but full syntax-aware
-    help rendering is future work.
+    Parser metadata such as a prefix is useful, but full syntax-aware help
+    rendering is future work.
 
 14. **The early-exit model is removed.**
     Parsers return ordinary results. They do not `return ... from parse`.
@@ -88,40 +109,30 @@ of the machinery as composable, public Goose code.
 15. **The `sentinel` argument is a normal argument file.**
     It is exported as a default like `flag`, `option`, and `positional`. It
     consumes its marker and all remaining tokens. It stores its result through
-    the ordinary argument/context machinery, not through a Gander-internal
-    special case. A subcommand name cannot appear after a sentinel.
+    the ordinary argument and context machinery, not through a Gander-internal
+    special case. A subcommand name cannot appear after a sentinel because no
+    tokens remain.
 
 16. **Gander provides explicit stop and exit functions.**
-    Gander defines one function to stop command callbacks and one function to
-    exit. `defaultHandleErrors`, custom handlers, and callbacks all use these
-    functions. Gander never stops dispatch or exits implicitly.
+    `stop` stops command callbacks. `exit` ends the process.
+    `defaultHandleErrors`, `defaultHandleHelp`, custom handlers, and callbacks
+    all use these functions. Gander never stops dispatch or exits implicitly.
 
-## Proposed core model: single-pass command-aware parsing
+## Core model: single-pass command-aware parsing
 
-The best model for subcommand handling is not to split `argv` first. It is to
-walk the token list once while tracking the current command.
-
-At a high level:
+The core walks the token list once while tracking the current command:
 
 ```text
 current = root
 for each token after argv[0]:
-    if no command selected yet:
-        try root argument parsers
-    else:
-        try the current command's argument parsers
-
-    if a parser claims the token:
-        consume it, record the value, continue
-
-    if the token is a child command name and selection is allowed:
-        select the child, continue with the child's schema
-
-    if a positional parser can claim the token:
-        consume it, record the value, continue
-
-    otherwise:
-        record an error
+    options enabled:
+        `--` disables named parsing and child selection
+        `-h` / `--help` requests help
+        try the current command's named parsers in declaration order
+        unknown option-like token is an error
+        a matching child name may select the child
+    try the next positional parser
+    otherwise record an error
 ```
 
 This model resolves the subcommand-splitting problem naturally:
@@ -132,184 +143,49 @@ This model resolves the subcommand-splitting problem naturally:
   until the child is selected.
 - Global options after a subcommand fail because the root schema is no longer
   active.
-- A command-name-like positional can be handled by the positional rule, with
-  child selection taking precedence when allowed.
+- A command-name-like positional is handled by the positional rule, with child
+  selection taking precedence when allowed.
 
 ### Command selection policy
 
-Child selection should only happen when the current command has no required
-positional arguments left to fill. This preserves the existing Gander rule: a
-matching child name wins over remaining optional positionals, but not over a
-required positional.
+Child selection happens only when the current command has no required positional
+arguments left to fill. A matching child name wins over remaining optional
+positionals, but not over a required positional.
 
-After the child is selected, only the child's schema is active. Global arguments
-remain readable through context but are no longer parsed.
+After the child is selected, only the child's schema is active. Global
+arguments remain readable through context but are no longer parsed.
 
 ### Parser precedence
 
-A workable precedence order is:
+The precedence order is:
 
-1. non-positional parsers for the current command, such as options, flags, and
-   sentinel;
-2. child command selection;
-3. positional parsers for the current command;
-4. error.
+1. core `--` and help handling;
+2. named parsers for the current command;
+3. an unknown-option error for an unclaimed `-` token;
+4. child command selection;
+5. positional parsers for the current command;
+6. an unexpected-argument error.
 
-This lets options consume their values before command names are considered,
-and lets a required positional claim a command-name-like token. The order should
-be configurable if strict CLI grammars need a different precedence.
-
-### Strict argument order
-
-A strict mode can be layered on top:
-
-- once the first positional is consumed, stop trying non-positional parsers;
-- or require all positionals to follow all options;
-- or forbid command selection after a positional.
-
-This should be a parser-core mode or a parser-set setting, not the default.
+This lets named arguments consume their values before command names are
+considered, and lets a required positional claim a command-name-like token.
 
 ### `--` and sentinel
 
-`--` disables non-positional parsing and prevents command selection, so the
-remaining tokens are positionals. A sentinel does the same for its marker, but
-it also records the remaining tokens through its own argument parser.
+`--` disables named parsing and prevents child selection, so the remaining
+tokens are positionals. A sentinel does the same for its own marker and records
+the remaining tokens through its parser. It needs no core branch: consuming the
+rest of the token list naturally prevents later selection.
 
-Both must interact cleanly with the single-pass loop: once option parsing or
-command selection is disabled, later tokens cannot select a subcommand.
+## Deferred work
 
-## Remaining design work
+- Syntax-aware help rendering for custom prefixes and markers.
+- Optional strict argument-order modes.
+- Repeated-option policies and other grammar edge policies.
+- Negative-number and path-like positional policies.
 
-### 1. Parser context shape
-
-The parser context needs:
-
-- current token, index, and lookahead;
-- remaining token access;
-- consumed-token tracking;
-- current command and argument schema;
-- result recording;
-- error and help reporting;
-- a way to signal “consume the rest”.
-
-The context should not expose `exec`-only values.
-
-### 2. Exec context shape
-
-The exec context needs:
-
-- current command values in one namespace;
-- global values in a different namespace;
-- provided-argument tracking;
-- a singular `error`;
-- help state;
-- the selected command path, if any.
-
-`getArg<T>` and `isProvided` become context methods. The exact namespaces and
-method names are open.
-
-### 3. Root `exec` control flow
-
-The root callback runs after parsing. If it calls `defaultHandleErrors`, that
-handler should print the error and call Gander's stop-callback function. If the
-user does not call it, Gander assumes the user handled the error.
-
-Gander provides the stop-callback and exit functions. `defaultHandleErrors`,
-custom handlers, and all callbacks use those functions; Gander never stops
-dispatch or exits implicitly. The default help handler follows the same rule.
-
-### 4. `ArgumentValue` replacement
-
-Replacing `ArgumentValue`/`ArgumentValues` with a context API is a large surface
-change. Decide:
-
-- whether the context stores text values only;
-- how `getArg<T>` finds and converts values;
-- how `isProvided` is tracked;
-- whether command values and global values are separate sub-contexts or separate
-  dictionaries.
-
-### 5. Sentinel value representation
-
-The sentinel must behave like every other argument file, with no Gander-internal
-special case. That means its list of tokens must be represented through the
-normal argument value model.
-
-Decide:
-
-- whether the context stores typed values in addition to text;
-- whether the sentinel defines a custom argument value type;
-- how a list of arbitrary tokens is stored without colliding with delimiters;
-- how subcommand splitting is disabled after the sentinel;
-- whether the sentinel can be repeated.
-
-### 6. Global argument visibility
-
-Global and command arguments are in different namespaces. Still to decide:
-
-- whether child contexts can mutate global values;
-- how global positionals interact with child selection;
-- whether global arguments are visible during help for a child command;
-- whether the root callback sees the selected command path when no command was
-  selected.
-
-### 7. Command and argument schema lookup
-
-The single-pass model needs an efficient way to find the current command's
-argument parsers and child commands. The existing `Command` pools and index
-slices are a good base, but the lookup should be defined in terms of the new
-context and parser registry.
-
-### 8. Parse state and lifetimes
-
-The current `parseState` is global. With separate contexts, an explicit
-`ParseSession`/`ParseResult` is safer for composition and testing. The session
-should own or reference the backing text storage so parsed slices remain valid.
-
-### 9. Help
-
-Help is deferred, but parser metadata should eventually describe:
-
-- argument role;
-- prefix or marker;
-- value placeholder;
-- aliases or alternate forms;
-- global arguments.
-
-## Next steps
-
-1. **Approve the single-pass core model.**
-   Use it as the baseline for subcommand and global argument handling.
-
-2. **Define the parser context and exec context.**
-   Specify their fields, namespaces, and methods.
-
-3. **Define the stop-callback and exit functions.**
-   Specify their signatures and how `defaultHandleErrors`, default help, custom
-   handlers, and callbacks use them.
-
-4. **Define the context value model.**
-   Specify how text values, `getArg<T>`, and `isProvided` work.
-
-5. **Define sentinel representation.**
-   Keep it inside the normal argument-file model, with no internal special case.
-
-6. **Specify command selection precedence.**
-   Confirm the child-versus-positional rules and the optional strict mode.
-
-7. **Prototype the single-pass core.**
-   Verify option values that look like commands, global options before children,
-   required positionals, `--`, and sentinel behaviour before committing.
-
-8. **Implement the parser core, default argument files, and validation.**
-   Only after the specification is approved.
-
-9. **Update tests and examples.**
-   Cover default syntax, custom parser sets, short clusters, attached values,
-   root arguments, global options, help, sentinel, and parse errors.
-
-10. **Remove the old custom parser API and rewrite the docs.**
-    `test/temp.goose` should be removed or turned into a real example.
+These are tracked in [PLAN.md](PLAN.md). They must not add hidden automatic
+printing, stopping, or process exit, and they must not require parser-to-parser
+fallback chains or a runtime function registry.
 
 ## Non-goals and constraints
 
@@ -320,4 +196,3 @@ Help is deferred, but parser metadata should eventually describe:
 - Do not hide parser or validation behaviour behind a private API.
 - Do not make `windows`-style parsing part of Gander's defaults. It is only an
   example of an extension library.
-- Do not start implementation until the open questions above have answers.

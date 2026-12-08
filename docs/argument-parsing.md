@@ -1,42 +1,115 @@
 # Argument parsing
 
-Gander treats parsing and validation as separate concerns. Parsing recognizes
-token syntax and produces an ordered parse result. Validation resolves that
-result against the command tree, checks argument declarations and required
-values, and converts recorded text to the declared types. `validation::parse`
-is the conversion hook used during validation, not the parser stage.
+Gander separates parsing from validation:
 
-> [!NOTE]
-> The parser API is being redesigned around this boundary. The current default
-> parser still performs command-aware parsing and validation together. See
-> [REPOSITORY_DIRECTION.md](../REPOSITORY_DIRECTION.md) for the plan.
+- **Parsing** is the single-pass token loop. It recognizes token syntax, keeps
+  the current command schema active, selects subcommands, and records raw text.
+- **Validation** checks required arguments, applies defaults, and converts text
+  through `validation::parse` when a handler reads a value.
 
-Gander's default parser reads `args()` and parses the first token after the
-executable name as a root command.
+`validation::parse` is a conversion hook, not the parser stage.
+
+## The single pass
+
+Gander walks the argument list once. The first token, the executable name, is
+skipped. For every later token:
+
+1. If options are enabled and the token is `--`, disable options and continue.
+2. If options are enabled and the token is `-h` or `--help`, request help.
+3. Try the current command's named parsers in declaration order.
+4. If nothing claims a token that begins with `-`, record an unknown-option
+   error.
+5. If the token names a child command and selection is allowed, select it.
+6. Fill the next positional with its parser.
+7. Otherwise, record an error.
+
+Command selection is allowed only when the current command has no required
+positional arguments left. That preserves the rule that a matching child name
+wins over an optional positional but not over a required one.
+
+After a child is selected, only the child's schema parses later tokens. Root
+arguments are no longer parsed, so a global option placed after a subcommand is
+reported as unknown to the child. Root values remain readable through
+`ctx.getGlobal<T>`.
+
+## Global arguments
+
+Declare root arguments through `CLI<T>`:
 
 ```goose
-cli.run<CLI>();
+let cli .= gander::CLI<CLI>(
+    "tool",
+    "Example CLI",
+    arguments([option<const u8[:]>("profile", "dev", "Global profile")]),
+);
 ```
-
-Pass an argument list explicitly for testing or embedding:
 
 ```goose
-cli.run<CLI>([
-    "my-tool",
-    "serve",
-    "--verbose",
-    "public",
-]);
+cli.run<CLI>(["tool", "--profile", "prod", "serve", "input.txt"]);
 ```
 
-`arguments([ ... ])` returns a declaration-order `Argument[:]` list. Resolved
-handler values are a name-keyed dictionary.
+`--profile` is parsed while the root schema is active. Inside `serve`,
+`ctx.getGlobal<const u8[:]>("profile")` returns `"prod"`.
+
+Root positionals work the same way. A required root positional must be filled
+before a child can be selected; an optional root positional yields to a matching
+child name.
+
+## `--` and help
+
+- `--` disables named parsing and child selection. Later tokens are positionals.
+- `-h` and `--help` request help for the current command.
+- A help request skips validation. The root callback runs with
+  `ctx.helpRequested == true`; `defaultHandleHelp` prints help and stops command
+  callbacks.
+- Named parsers are not tried after `--`, so a sentinel marker after `--` is
+  ordinary positional input.
+
+## Sentinel arguments
+
+A sentinel captures a trailing list of tokens:
+
+```goose
+arguments([
+    positional<const u8[:]>("program"),
+    sentinel("args", "--@", "Trailing program arguments"),
+])
+```
+
+```goose
+cli.run<CLI>(["tool", "run", "python", "--@", "-c", "print(1)"]);
+```
+
+Inside the `run` callback:
+
+```goose
+fn exec(_: CLI.run, ctx: ExecContext&) {
+    if ctx.isProvided("args") {
+        for token in gander::sentinelTokens(ctx.getArg<const u8[:]>("args")) {
+            print(token);
+        }
+    }
+}
+```
+
+The sentinel parser consumes the marker and every remaining token. Because no
+tokens remain, no child command can be selected after the marker. The capture is
+optional; an absent marker produces an empty default and `isProvided` is false.
+The marker cannot be `--`, `-h`, or `--help`, which the core handles itself.
+
+## Argument forms
+
+- `--verbose` sets a flag.
+- `--port 8080` sets a value option from the next token.
+- `--port=8080` sets a value option from the same token.
+- `--` ends named parsing; remaining tokens are handled as positionals.
+- `-h` or `--help` requests help for the current command.
+
+Positionals are supplied in declaration order. Options and positionals can be
+interleaved while options are enabled. A value option consumes the next token
+even when it looks like an option.
 
 ## Declaring arguments
-
-Declare each command's arguments in its `arguments` field. `arguments` checks
-the declarations, copies them into pooled storage, and returns a
-declaration-order `Argument[:]`:
 
 ```goose
 enum CLI {
@@ -49,10 +122,10 @@ enum CLI {
     },
 }
 
-fn exec(_: CLI.serve, args: ArgumentValues) {
-    print(args.getArg<const u8[:]>("input"), " ",
-        args.getArg<i64>("port"), " ",
-        args.getArg<bool>("verbose"));
+fn exec(_: CLI.serve, ctx: ExecContext&) {
+    print(ctx.getArg<const u8[:]>("input"), " ",
+        ctx.getArg<i64>("port"), " ",
+        ctx.getArg<bool>("verbose"));
 }
 ```
 
@@ -63,16 +136,12 @@ Use `option<T>(name, desc?)` for a required value option and the
 `flag(name, desc?)` declares a boolean flag that defaults to `false`. A text
 default uses the three-argument form so it is not read as a description.
 
-The built-in value types are `const u8[:]`, `bool`, and `i64`. Boolean
-options accept `true` or `false`. Handlers receive the command's resolved
-values as an `ArgumentValues` dictionary. Read converted values by name with
-`getArg<T>(values, name)`: `getArg<const u8[:]>`, `getArg<bool>`, and
-`getArg<i64>` cover the built-in types, while any other `T` is a custom type
-converted from the recorded text. `isProvided(values, name)` indicates explicit
-presence, including when a value has a default. All accessors fail for an
-unknown name, and the typed accessors fail when the stored text cannot be
-converted. If a value option or positional has no default, it is required.
-Commands with no arguments use `gander::arguments([])`.
+The built-in value types are `const u8[:]`, `bool`, and `i64`. Boolean options
+accept `true` or `false`. `ctx.isProvided(name)` reports explicit presence,
+including when a value has a default. All accessors abort for an unknown name,
+and typed accessors abort when stored text cannot be converted. A value option
+or positional without a default is required. Commands with no arguments use
+`arguments([])`.
 
 ## Custom argument types
 
@@ -87,7 +156,6 @@ struct Endpoint { host: const u8[:], port: i64 }
 fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint {
     let parts = split(text, ':');
     let port, ok = parse_int(parts[1]);
-    assert(ok);
     Endpoint { parts[0], port }
 }
 
@@ -99,36 +167,29 @@ enum CLI {
     },
 }
 
-fn exec(_: CLI.connect, args: ArgumentValues) {
-    let endpoint = args.getArg<Endpoint>("endpoint");
+fn exec(_: CLI.connect, ctx: ExecContext&) {
+    let endpoint = ctx.getArg<Endpoint>("endpoint");
     print(endpoint.host, ":", endpoint.port);
 }
 ```
 
-The second parser parameter distinguishes overloads by type; Gander passes
-`default<T>()` for it. Use the three-argument form for any other parser name:
-`getArg<Endpoint>(args, "endpoint", parseEndpoint)`. Custom values are recorded
-as text and converted when the handler reads them. A custom default is stored
+Use `ctx.getArg<Endpoint>("endpoint", parseEndpoint)` when the conversion
+function has another name or lives in a namespace. Custom values are recorded as
+text and converted when the handler reads them. A custom default is stored
 through its text form with `repr`, so define
-`fn validation::repr(value: T) -> u8[>..]` for a type whose default should
-parse back predictably.
+`fn validation::repr(value: T) -> u8[>..]` when the default should parse back
+predictably.
 
-## Parsing forms
-
-- `--verbose` sets a flag.
-- `--port 8080` sets an option from the next token.
-- `--port=8080` sets an option from the same token.
-- `--` ends option parsing; remaining tokens are handled as positionals.
-- `-h` or `--help` displays help for the current command.
-
-Positionals are supplied in the order they appear in the `arguments` list.
-A defaulted group positional can be omitted before a child command; a matching
-child command name takes precedence over remaining optional positionals.
+## Errors and lifecycle
 
 Unknown options, flags with values, missing required values, invalid typed
-values, and extra positionals are errors. A parse or conversion failure prints
-an error and command help and suppresses the command callbacks. A help request
-also skips command callbacks. The root `fn exec(args)` callback runs on every
-invocation before parsing, so it still runs for help and parse failures. After
-parsing succeeds, Gander calls each selected command in root-to-leaf order. A
-selected group callback runs even when no child command is selected.
+values, and extra positionals produce one singular error. Gander does not print
+it automatically. The root callback runs after parsing with the error in
+`ctx.error`; call `gander::defaultHandleErrors(ctx)` to print it and stop command
+callbacks, or handle it yourself.
+
+After a successful parse and validation, Gander calls each selected command in
+root-to-leaf order. The root callback runs first on every invocation, including
+help and parse failures. A selected group callback runs even when no child is
+selected. Command callbacks are skipped only when `gander::stop()` has been
+called.

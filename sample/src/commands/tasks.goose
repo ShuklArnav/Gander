@@ -30,39 +30,39 @@ enum TaskCommands {
     },
 }
 
-fn exec(_: TaskCommands.list, args: ArgumentValues) {
+fn exec(_: TaskCommands.list, ctx: ExecContext&) {
     print(
         "List tasks: project=",
-        args.getArg<const u8[:]>("project"),
+        ctx.getArg<const u8[:]>("project"),
         " status=",
-        args.getArg<const u8[:]>("status"),
+        ctx.getArg<const u8[:]>("status"),
         " includeCompleted=",
-        args.getArg<bool>("include-completed"),
+        ctx.getArg<bool>("include-completed"),
     )
 }
 
-fn exec(_: TaskCommands.add, args: ArgumentValues) {
+fn exec(_: TaskCommands.add, ctx: ExecContext&) {
     print(
         "Add task: title=",
-        args.getArg<const u8[:]>("title"),
+        ctx.getArg<const u8[:]>("title"),
         " project=",
-        args.getArg<const u8[:]>("project"),
+        ctx.getArg<const u8[:]>("project"),
         " priority=",
-        args.getArg<const u8[:]>("priority"),
+        ctx.getArg<const u8[:]>("priority"),
         " due=",
-        args.getArg<const u8[:]>("due"),
+        ctx.getArg<const u8[:]>("due"),
         " blocked=",
-        args.getArg<bool>("blocked"),
+        ctx.getArg<bool>("blocked"),
     )
 }
 
-fn exec(_: TaskCommands.complete, args: ArgumentValues) {
+fn exec(_: TaskCommands.complete, ctx: ExecContext&) {
     print(
         "Preview complete: task=",
-        args.getArg<const u8[:]>("task"),
+        ctx.getArg<const u8[:]>("task"),
         " note=",
-        args.getArg<const u8[:]>("note"),
+        ctx.getArg<const u8[:]>("note"),
         " quiet=",
-        args.getArg<bool>("quiet"),
+        ctx.getArg<bool>("quiet"),
     )
 }

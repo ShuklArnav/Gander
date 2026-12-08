@@ -1,69 +1,128 @@
 # API reference
 
 > [!NOTE]
-> Gander separates parsing from validation. Parsing recognizes token syntax;
-> validation binds the ordered parse result to commands, arguments, defaults,
-> and value types. The parser API is being redesigned around this boundary. See
-> [Philosophy](philosophy.md) and
+> Gander separates parsing from validation. Parsing is the single-pass,
+> command-aware token loop. Validation checks required arguments and converts
+> recorded text with `validation::parse`. See [Philosophy](philosophy.md) and
 > [Repository direction](../REPOSITORY_DIRECTION.md).
+
+## Parser registry
+
+The user defines `parsing::parsers`. Each variant names one token syntax:
+
+```goose
+enum parsing::parsers {
+    flag,
+    option,
+    positional,
+    sentinel,
+}
+```
+
+Gander's default argument files provide `flag`, `option`, `positional`, and
+`sentinel`. Add a variant to use an argument file; remove a default variant only
+if nothing references it.
+
+### `parsing::parser` overload
+
+Each argument file supplies one overload:
+
+```goose
+fn parsing::parser(
+    _:        parsing::parsers.flag,
+    argument: gander::Argument,
+    ctx:      gander::ParserContext&,
+) -> gander::ParserResult
+```
+
+The first parameter is the variant value, so a variant may carry fixed-size
+metadata. The second is the declared argument. The third is the parser context.
+Dispatch is flat: the core expands `parsing::parsers` with `const for` and calls
+the matching overload. Parsers never call one another as fallbacks.
+
+### `ParserResult`
+
+| Variant | Meaning |
+| --- | --- |
+| `noMatch` | This parser does not claim the current token. State must be unchanged. |
+| `matched` | The parser claimed the token and advanced the context. |
+| `failed` | The parser claimed the token but found it invalid. |
+| `help` | The token requested help. |
+
+### `ParserContext`
+
+Passed as `ctx: ParserContext&` to a parser.
+
+| Field or function | Meaning |
+| --- | --- |
+| `ctx.session` | The active parse session. |
+| `ctx.command` | The current command being parsed. |
+| `ctx.index` | Index of the current token in `ctx.session.tokens`. |
+| `ctx.optionsEnabled` | False after the core-level `--`. |
+| `ctx.token()` | The current token. |
+| `ctx.has(offset)` | Whether `ctx.index + offset` is in range. |
+| `ctx.peek(offset)` | Token at `ctx.index + offset`. |
+| `ctx.remaining()` | Tokens from `ctx.index` to the end. |
+| `ctx.advance(count?)` | Advance `ctx.index`; the default is one token. |
+| `ctx.record(name, text)` | Record text for the current command. |
+| `ctx.recordComposed(name, text)` | Copy parser-built text into stable storage and record it. |
+| `ctx.fail(message)` | Record a parse error for the current command. |
+| `ctx.fail(message, detail)` | Record a parse error with an appended detail. |
+| `ctx.requestHelp()` | Request help for the current command. |
+
+A parser that returns `matched` must advance past every token it claimed. A
+parser that returns `failed` must not advance.
 
 ## Command construction
 
-### `CLI<T>(name, desc?)`
+### `CLI<T>(name, desc?, rootArguments?)`
 
-Creates the root command and builds its nested command tree by reflecting over
-enum variant fields. Every command variant must declare an `arguments` field
-of type `Argument[:]`; use `arguments([])` when it takes no arguments.
-`arguments([ ... ])` returns a declaration-order `Argument[:]` list; handler
-values are separate `ArgumentValues` dictionaries.
+Creates the root command and builds its enum-based command tree. Root arguments
+are global: they are parsed only while the root schema is active, before a child
+is selected. The default for `rootArguments` is `arguments([])`.
 
 ```goose
-let cli .= gander::CLI<CLI>("my-tool", "Example CLI");
+let cli .= gander::CLI<CLI>(
+    "my-tool",
+    "Example CLI",
+    arguments([flag("verbose", "Show extra detail")]),
+);
 ```
+
+### `CLI(name, desc?, rootArguments?)`
+
+Creates a root command without an enum tree. Use `command` to add subcommands.
 
 ### `command(command, name, shortdesc?, desc?)`
 
-Adds a subcommand to an existing command.
+Adds a subcommand to an existing command and returns it.
+
+### `addCommands<T>(command, value)`
+
+Recursively creates subcommands from a nested enum value. Used internally by
+`CLI<T>` and `command<T>` when a command variant has a `commands` field.
 
 ## Command metadata
 
-Each command's `arguments` field is a declaration-order `Argument[:]` list.
-Use `arguments` to build one from declaration helpers; declaration order also
-sets positional order:
+Command variants read these fields:
 
-```goose
-enum CLI {
-    serve {
-        const arguments: Argument[:] = arguments([
-            positional<const u8[:]>("input"),
-            option<i64>("port", 8080),
-            flag("verbose"),
-        ]),
-    },
-}
-```
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `shortdesc` | `u8[:]` | Short description for help output. |
+| `desc` | `u8[:]` | Long description for help output. |
+| `arguments` | `Argument[:]` | Declarations built with `arguments([...])`. |
+| `commands` | enum type | Nested subcommands. |
 
-The resulting `ArgumentValues` passed to a command handler is also a
-dictionary keyed by argument name:
+Variant names become command names without conversion. Use `arguments([])` for a
+command with no arguments.
 
-```goose
-fn exec(_: CLI.serve, args: ArgumentValues) {
-    print(args.getArg<const u8[:]>("input"), " ",
-        args.getArg<i64>("port"), " ",
-        args.getArg<bool>("verbose"));
-}
-```
-
-`Argument` is the uniform tagged declaration record returned by the helpers.
-An argument list is an `Argument[:]`, not a dictionary, and does not provide
-dictionary mutators. `ArgumentValues` is the name-keyed
-`dictionary<const u8[:], ArgumentValue>` passed to handlers.
+## Argument declarations
 
 ### `arguments(args)`
 
-Builds a declaration-order `Argument[:]` from an array of `Argument`
-declarations. It rejects duplicate names and copies the declarations into
-pooled storage. Positional arguments retain their declaration order.
+Builds a declaration-order `Argument[:]` from `Argument` declarations. It
+rejects duplicate names and copies names, descriptions, metadata, and defaults
+into pooled storage. Declaration order also sets positional order.
 
 ### `positional<T>(name, desc?)`
 
@@ -87,90 +146,142 @@ form so it is not read as a description.
 
 Creates an optional boolean flag. It defaults to `false`.
 
+### `sentinel(name, marker, desc?)`
+
+Creates an optional trailing argument. When `marker` appears, it and every
+remaining token are captured as one value. Because the parser consumes the rest
+of the token list, no subcommand can be selected after the marker.
+
+- The marker must not be empty.
+- `--`, `-h`, and `--help` are handled by the core and cannot be sentinel
+  markers.
+- `ctx.isProvided(name)` distinguishes an absent capture from an empty one.
+- `sentinelTokens(text)` decodes the captured value into `const u8[:][>..]`.
+
+### `Argument`
+
+The declaration record returned by the helpers:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `name` | `const u8[:]` | Argument name. |
+| `desc` | `const u8[:]` | Help description. |
+| `kind` | `parsing::parsers` | Parser variant. |
+| `role` | `ArgumentRole` | `positional` or `named`; used for core precedence. |
+| `meta` | `const u8[:]` | Text metadata for the parser, such as a sentinel marker. |
+| `typeName` | `const u8[:]` | `text`, `bool`, `i64`, or `custom`. |
+| `defaultText` | `const u8[:]` | Rendered default text. |
+| `required` | `bool` | Whether validation requires the argument. |
+
+### `makeRequiredArgument<T>(name, kind, role, desc?, meta?)`
+
+The public constructor used by argument files for a required argument.
+
+### `makeDefaultArgument<T>(name, kind, role, value, desc?, meta?)`
+
+The public constructor used by argument files for an argument with a default.
+
+## Exec context
+
+`ExecContext&` is passed to the root callback and every command callback.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `root` | `CommandLink` | The root command. |
+| `command` | `CommandLink` | The deepest selected command, or `null`. |
+| `helpCommand` | `CommandLink` | Command that requested help, or `null`. |
+| `errorCommand` | `CommandLink` | Command that produced the error, or `null`. |
+| `local` | `ArgumentSet` | Current callback's command values. |
+| `global` | `ArgumentSet` | Root command values. |
+| `error` | `const u8[:]` | Singular parse or validation error, or `""`. |
+| `helpRequested` | `bool` | Whether help was requested. |
+
+The root callback receives the same set in `local` and `global`.
+
+### Value access
+
+| Function | Meaning |
+| --- | --- |
+| `ctx.getArg<T>(name)` | Read a command value, converting with `validation::parse`. |
+| `ctx.getArg<T>(name, parser)` | Read a command value with an explicit conversion function. |
+| `ctx.isProvided(name)` | Whether the command value was explicitly present. |
+| `ctx.getGlobal<T>(name)` | Read a root value. |
+| `ctx.getGlobal<T>(name, parser)` | Read a root value with an explicit conversion function. |
+| `ctx.isGlobalProvided(name)` | Whether the root value was explicitly present. |
+
 The built-in value types are `const u8[:]`, `bool` (`true` or `false`), and
-`i64`. Any other type is a custom argument type. Command handlers take
-`ArgumentValues`; read values by name with the generic accessor:
+`i64`. Any other `T` is a custom type. A custom default is stored through its
+text form with `validation::repr`, so define
+`fn validation::repr(value: T) -> u8[>..]` when the default should parse back
+predictably. Accessors abort for an unknown name; typed accessors abort when
+recorded text cannot be converted.
 
-- `getArg<const u8[:]>(values, name)` returns a text value.
-- `getArg<bool>(values, name)` returns a boolean value.
-- `getArg<i64>(values, name)` returns an integer value.
-- `getArg<T>(values, name)` converts a custom value with a
-  `fn validation::parse(text: const u8[:], _: T) -> T` overload.
-- `getArg<T>(values, name, parser)` converts a custom value with `parser`, which
-  can be any function with the signature `fn(const u8[:], T) -> T`.
-- `isProvided(values, name)` reports whether the value was explicitly
-  supplied, even if it has a default.
+`ArgumentSet` and the generic `getArg`/`isProvided` overloads are public, so a
+user can read a set directly when building a custom context.
 
-All accessors fail for an unknown name, and the typed accessors fail when the
-stored text cannot be converted. Commands without arguments use `arguments([])`
-to create an empty argument list.
+## Lifecycle
 
-### Custom argument types
+### `defaultHandleErrors(ctx)`
 
-Declare a custom positional or option with the same helpers:
+An ordinary helper. If `ctx.error` is non-empty, prints the error and the
+relevant command help, then calls `stop()`.
 
-```goose
-import std;
+### `defaultHandleHelp(ctx)`
 
-struct Endpoint { host: const u8[:], port: i64 }
+An ordinary helper. If `ctx.helpRequested` is true, prints the relevant command
+help and calls `stop()`.
 
-fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint {
-    let parts = split(text, ':');
-    let port, ok = parse_int(parts[1]);
-    assert(ok);
-    Endpoint { parts[0], port }
-}
+### `stop()`
 
-enum CLI {
-    connect {
-        const arguments: Argument[:] = arguments([
-            positional<Endpoint>("endpoint", "HOST:PORT"),
-            option<Endpoint>("fallback", "HOST:PORT"),
-        ]),
-    },
-}
+Stops further command callbacks for the current invocation. Gander never calls
+this implicitly. `stop()` does not abort the callback that called it; use
+`shouldStop()` when later code in the same callback should be skipped.
 
-fn exec(_: CLI.connect, args: ArgumentValues) {
-    let endpoint = args.getArg<Endpoint>("endpoint");
-    print(endpoint.host, ":", endpoint.port);
-}
-```
+### `shouldStop()`
 
-Use `getArg<Endpoint>(args, "endpoint", parseEndpoint)` when the conversion
-function has another name or is declared in a namespace. Custom values are
-recorded as text and are not validated during parsing beyond their presence;
-the conversion function runs when the handler reads the value. A custom default
-is stored through its text form with `repr`, so define
-`fn validation::repr(value: T) -> u8[>..]` for the type when the default should
-parse back predictably.
+Returns whether `stop()` has been called for the current invocation.
+
+### `exit(code)`
+
+Ends the process with `code`. Gander never calls this implicitly.
+
+The root callback runs after parsing and validation on every invocation,
+including failures and help requests. Command callbacks run root-to-leaf only
+when `stop()` has not been called.
 
 ## Running and parsing
 
-The root `fn exec(args)` callback runs on every invocation, before parsing, so
-it also runs for `--help` and parse failures. It takes a generic argument and
-no command value.
-
 ### `run<T>(command)`
 
-Runs the default parser with process arguments.
+Runs the default parser with the process arguments, runs the root callback, and
+dispatches command callbacks unless stopped.
 
 ### `run<T>(command, args)`
 
 Runs the default parser with an explicit argument list.
 
-### `run<T, F>(command, parser)` and `run<T, F>(command, args, parser)`
-
-Runs a custom compile-time parser function. The parser must return `bool` and
-has the signature `fn(Command&, u8[:][:]) -> bool`.
-
 ### `parse(command, args)`
 
-Runs the default parser against an argument list, validates required values
-and conversions, and records the selected commands and raw values for dispatch.
+Runs the same parser and validation without running callbacks. Returns `true`
+when parsing and validation succeed, including a help request. Use it for tests
+or embedding.
 
 ### `parseError()`
 
-Returns the current parse error text.
+Returns the error text from the most recent `parse` or `run` call.
 
-Handlers receive an `ArgumentValues` dictionary instead.
-The root callback has the form `fn exec(args)`.
+## Default handlers and output
+
+`defaultHandleErrors` and `defaultHandleHelp` print to standard output through
+`print`. Help output is currently a simple command tree. Replacing help
+formatting and syntax-aware help are future work; see [PLAN.md](../PLAN.md).
+
+## Extending the registry
+
+An extension supplies three things for each variant:
+
+1. a declaration helper that builds an `Argument` with that `kind`;
+2. a `parsing::parser` overload for the variant;
+3. documentation for the variant name and any metadata.
+
+See [Custom parsers](custom-parsers.md) for a full example.

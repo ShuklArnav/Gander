@@ -1,13 +1,22 @@
 # Building a CLI
 
-Import Gander, declare an enum for the root command, and use enum fields to
-describe nested commands and arguments.
+Import Gander, define the parser variants the CLI uses, declare an enum for the
+root command, and use enum fields to describe nested commands and arguments.
 
 > For the principles behind Gander's defaults and extension points, see
 > [Philosophy](philosophy.md).
 
+## A complete CLI
+
 ```goose
 import gander from "https://github.com/ShuklArnav/Gander@latest";
+
+enum parsing::parsers {
+    flag,
+    option,
+    positional,
+    sentinel,
+}
 
 enum CLI {
     serve {
@@ -20,13 +29,15 @@ enum CLI {
     },
 }
 
-fn exec(args) {
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);
+    gander::defaultHandleHelp(ctx);
     print("Starting Gander");
 }
 
-fn exec(_: CLI.serve, args: ArgumentValues) {
-    print("Serving ", args.getArg<const u8[:]>("directory"), " verbose=",
-        args.getArg<bool>("verbose"));
+fn exec(_: CLI.serve, ctx: ExecContext&) {
+    print("Serving ", ctx.getArg<const u8[:]>("directory"), " verbose=",
+        ctx.getArg<bool>("verbose"));
 }
 
 fn main() {
@@ -35,8 +46,19 @@ fn main() {
 }
 ```
 
-`arguments([ ... ])` returns a declaration-order `Argument[:]` list. Handler
-values are passed separately as the `ArgumentValues` dictionary.
+`arguments([ ... ])` returns a declaration-order `Argument[:]`. The root `exec`
+callback runs after parsing on every invocation. Call the default handlers to
+print errors or help and stop command callbacks; omit them to handle those cases
+yourself.
+
+## Parser variants
+
+`parsing::parsers` is user-defined. Each variant names a token syntax. Gander's
+default argument files provide `flag`, `option`, `positional`, and `sentinel`,
+so a CLI using only the defaults declares those four.
+
+Add a variant to use an extension. Each extension supplies a declaration helper
+and a `parsing::parser` overload; see [Custom parsers](custom-parsers.md).
 
 ## Enum fields
 
@@ -53,21 +75,45 @@ Value types are declared in the helper's type parameter. `positional<T>` and
 `positional<T>(name, value, desc?)` and `option<T>(name, value, desc?)`
 overloads take a typed default. `flag` creates a boolean that defaults to
 `false`. A text default uses the three-argument form so it is not read as a
-description. The built-in types are `const u8[:]`, `bool`, and `i64`. Handlers
-take `ArgumentValues` and read values by name with `getArg<T>`: use
-`getArg<const u8[:]>`, `getArg<bool>`, or `getArg<i64>` for built-in values,
-and `getArg<T>` for a custom type. Use `isProvided` to distinguish explicit
-values from defaults. All accessors fail for unknown names, and the typed
-accessors fail when the stored text cannot be converted. For a command without
-arguments, declare `arguments: Argument[:] = arguments([])`.
+description.
 
-Custom types are converted from the recorded text by a
+Handlers take `ExecContext&` and read command values by name with `getArg<T>`.
+Use `getArg<const u8[:]>`, `getArg<bool>`, or `getArg<i64>` for built-in values,
+and `getArg<T>` for a custom type. Use `isProvided` to distinguish explicit
+values from defaults. Root values are read with `getGlobal<T>` and
+`isGlobalProvided`. All accessors abort for unknown names, and typed accessors
+abort when stored text cannot be converted. For a command without arguments,
+declare `arguments: Argument[:] = arguments([])`.
+
+Custom types are converted from recorded text by a
 `fn validation::parse(text: const u8[:], _: T) -> T` overload when read with the
 two-argument `getArg<T>`. Pass a different parser as a function value for the
-three-argument form: `args.getArg<Endpoint>("endpoint", parseEndpoint)`. A
-custom default is stored through its text form, so define
+conversion form: `ctx.getArg<Endpoint>("endpoint", parseEndpoint)`. A custom
+default is stored through its text form, so define
 `fn validation::repr(value: T) -> u8[>..]` when the default must parse back
 predictably.
+
+## Root and global arguments
+
+The third parameter to `CLI<T>` declares root arguments. They are parsed only
+before a subcommand is selected and are available to every callback as the
+global namespace:
+
+```goose
+let cli .= gander::CLI<CLI>(
+    "my-tool",
+    "Example CLI",
+    arguments([option<const u8[:]>("profile", "dev", "Configuration profile")]),
+);
+```
+
+```goose
+cli.run<CLI>(["my-tool", "--profile", "prod", "serve", "public"]);
+```
+
+Inside `serve`, `ctx.getGlobal<const u8[:]>("profile")` returns `"prod"`.
+Placing `--profile` after `serve` is an unknown-option error, because only the
+child schema is active then.
 
 ## Nested commands
 
@@ -89,19 +135,70 @@ enum ProjectCommands {
     },
 }
 
-fn exec(_: CLI.project, _args: ArgumentValues) {}
-fn exec(_: ProjectCommands.start, _args: ArgumentValues) {}
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);
+    gander::defaultHandleHelp(ctx);
+}
+
+fn exec(_: CLI.project, _ctx: ExecContext&) {}
+fn exec(_: ProjectCommands.start, _ctx: ExecContext&) {}
 ```
 
-The root callback has the form `fn exec(args)` and runs on every invocation,
-before parsing, so it also runs for help and parse failures. After parsing and
-typed conversion succeed without a help request, Gander calls each selected
-command callback in root-to-leaf order. A selected group callback runs even when
-no child command is selected. Parse or conversion failures display output and
-skip the command callbacks. A group positional with a default can be omitted
-before a child command; a matching child command name wins over remaining
-optional positionals.
+The root callback runs on every invocation. After parsing and validation
+succeed without a help request or stop, Gander calls each selected command
+callback in root-to-leaf order. A selected group callback runs even when no
+child command is selected.
 
-Define a root `fn exec(args)` overload and an `exec` overload for each command
-variant intended to run. Command handlers take `ArgumentValues` as a second
-parameter, including an empty dictionary when they declare no arguments.
+Define a root `fn exec(ctx: ExecContext&)` overload and an `exec` overload for
+each command variant intended to run. Command handlers take `ExecContext&` as a
+second parameter.
+
+## Controlling the lifecycle
+
+The root callback owns error and help policy:
+
+```goose
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);
+    gander::defaultHandleHelp(ctx);
+    if gander::shouldStop() { return; }
+    print("Starting");
+}
+
+fn exec(_: CLI.serve, ctx: ExecContext&) {
+    if ctx.getGlobal<bool>("dry-run") {
+        print("dry run");
+        gander::stop();
+        return;
+    }
+    // ...
+}
+```
+
+`stop()` does not abort the callback that calls it. Use `shouldStop()` when code
+later in the same callback should be skipped. `gander::exit(code)` ends the
+process. Gander never prints, stops, or exits on its own.
+
+## Trailing arguments
+
+`sentinel(name, marker, desc?)` captures its marker and every remaining token:
+
+```goose
+const arguments: Argument[:] = arguments([
+    positional<const u8[:]>("program"),
+    sentinel("args", "--@", "Trailing program arguments"),
+]);
+```
+
+```goose
+fn exec(_: CLI.run, ctx: ExecContext&) {
+    if ctx.isProvided("args") {
+        for token in gander::sentinelTokens(ctx.getArg<const u8[:]>("args")) {
+            print(token);
+        }
+    }
+}
+```
+
+The capture is optional. No subcommand can be selected after the marker because
+every remaining token is consumed by the sentinel.

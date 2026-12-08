@@ -11,6 +11,7 @@ sample/
   main.goose              Root file: package imports and sample invocations
   src/
     init.goose            Root CLI enum and root exec callback
+    parsing.goose         User-defined parsing::parsers registry
     commands/
       projects.goose      Project command enum and callbacks
       tasks.goose         Task command enum and callbacks
@@ -24,13 +25,18 @@ groups in different files and directories.
 ## Gander features shown
 
 - Enum-based root and nested command construction with `gander::CLI<T>`.
-- A root `fn exec(args)` callback that always runs, plus typed command callbacks.
+- A user-defined `parsing::parsers` registry with Gander's default variants.
+- A root `fn exec(ctx: ExecContext&)` callback that always runs, plus typed
+  command callbacks.
+- A global root `flag` read through `getGlobal`.
 - Flag and value options, including both `--name value` and `--name=value`.
 - Required positional arguments with names and help descriptions.
-- Callback accessors: generic `getArg<T>` and `isProvided`.
+- Callback accessors: generic `getArg<T>`, `isProvided`, `getGlobal<T>`, and
+  `isGlobalProvided`.
 - Explicit argument lists for repeatable invocations.
-- Built-in help and parse-error output; command callbacks are skipped, but the
-  root callback still runs.
+- Explicit `defaultHandleErrors` and `defaultHandleHelp` calls; command
+  callbacks are skipped when a handler stops dispatch, but the root callback
+  always runs.
 
 The sample runs `project create` and `task add`, then requests help and
 intentionally omits the required project name to demonstrate a parse failure.

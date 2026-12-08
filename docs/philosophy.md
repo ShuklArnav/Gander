@@ -52,33 +52,35 @@ apart.
 
 Parsing and validation answer different questions.
 
-**Parsing** recognizes token syntax. It turns the raw argument list into an
-ordered parse result. Parsing does not need to know the declared command tree,
-which arguments exist, or what type an argument has. It preserves the raw token
-text and the structure the syntax exposes, such as an option name, an inline
-value, a short-option cluster, a bare word, a separator, or a help request.
+**Parsing** is the single-pass token loop. The core walks the argument list once
+and keeps the active command schema. For each token it asks the declared parser
+for the current command's arguments to claim the token, selects a child command
+when allowed, fills positionals, or records an error. A parser receives the
+declared `Argument` and a `ParserContext`; it recognizes token syntax such as
+`--name`, `--name=value`, a bare word, or a trailing marker. It preserves the
+raw token text and reports a result.
 
-**Validation** resolves that ordered result against the command model. It
-decides whether a bare word selects a subcommand or fills a positional, whether
-an option is declared for the current command, whether a flag was given a
-value, whether required arguments are present, and how recorded text converts
-to the declared type.
+**Validation** is conversion plus required-argument checks. After the token
+loop, Gander checks that required arguments were supplied, applies defaults, and
+exposes recorded text through `getArg<T>`. `validation::parse` converts text to
+the declared type when a handler reads a value. It is not the parser stage.
 
 This boundary matters because syntax and semantics change independently:
 
-- `--port 8080` and `--verbose input.txt` have the same token shape. Only
-  validation knows that `port` takes a value and `verbose` does not.
-- `-abc` may be three flags or one option with the value `bc`. Only validation
-  knows how the declared arguments interpret the cluster.
+- `--port 8080` and `--verbose input.txt` have the same token shape. The
+  declared parser for each argument decides how the token is consumed.
+- `-abc` may be three flags or one option with the value `bc`. The declared
+  parser variants decide how the token is interpreted.
 - `#flag` is a custom syntax, but it still resolves to an ordinary declared
-  flag during validation.
-- `validation::parse` is a conversion hook used during validation. It is not
-  the parser stage.
+  argument through its own parser variant.
+- `validation::parse` is a conversion hook. It never decides which token belongs
+  to which argument.
 
-Keeping parsing command-agnostic also makes parsers reusable. A parser that
-recognizes Windows-style tokens can be packaged as a Goose library and combined
-with Gander's defaults, because it does not need to understand the application's
-command tree.
+The command-aware core makes global arguments work naturally: the root schema is
+active until a child is selected, so `--config prod serve` parses `--config` as a
+global option while `serve --config prod` reports an unknown option for the
+child. Parsers remain reusable because a custom parser only needs to understand
+one argument's token syntax; the core owns command selection and ordering.
 
 ## Everything is public
 
@@ -105,18 +107,21 @@ types and functions are breaking changes.
 Gander should not hard-code one CLI grammar. Unix/GNU conventions are the
 default, not the definition of a CLI.
 
-The intended extension model is composition:
+The extension model is composition:
 
-- A parser set is a collection of token parsers with an explicit order.
-- The core tries parsers in that order and stops at the first parser that
-  claims the token.
-- A custom parser can be placed before the defaults, so existing syntax keeps
+- A parser set is a user-defined `parsing::parsers` enum.
+- Each variant carries one token syntax, such as a flag, a value option, a
+  positional, or a trailing capture.
+- The core expands the enum and calls the matching `parsing::parser` overload
+  for each declared argument. Dispatch is flat; parsers do not call one another.
+- A custom variant can live next to the defaults, so existing syntax keeps
   working while new syntax is added.
-- A library can ship its own parser set. A user can combine that set with
-  Gander's defaults and with application-specific parsers.
-- A parser that does not claim a token returns a no-match result; the core
-  continues. A parser that claims a token but finds it invalid returns an error,
-  so the token is not silently reinterpreted by a later parser.
+- A library can supply a complete preset or a single argument file. A user opts
+  into a variant by adding it to their own enum.
+- A parser that does not claim a token returns `ParserResult.noMatch`; the core
+  continues. A parser that claims a token but finds it invalid returns
+  `ParserResult.failed`, so the token is not silently reinterpreted by a later
+  parser.
 
 The parser registry is a compile-time construct. Goose function values cannot be
 stored in runtime data, so parser sets are expressed with enums, overloads, and
@@ -147,8 +152,8 @@ When adding or changing an API, prefer:
 - a public helper over a hidden special case;
 - a composable stage over a monolithic function;
 - an explicit parse result over mutable global state;
-- a syntax parser that does not consult the command tree;
-- validation that owns command and argument resolution;
+- a parser that receives only the argument and token context it needs;
+- explicit error, help, stop, and exit handling;
 - defaults that can be omitted, replaced, or reordered;
 - documentation that explains both the default and the extension point.
 
@@ -157,10 +162,10 @@ Avoid:
 - runtime function registries (Goose does not support them);
 - parser chains that grow the stack;
 - parsers that silently swallow invalid tokens;
+- hidden printing, stopping, or process exit;
 - help output that assumes one syntax;
 - extension points that only work by forking Gander.
 
-The current implementation is mid-migration. The whole-argv custom parser API is
-provisional and will be replaced by a token-oriented parser registry. See
-[REPOSITORY_DIRECTION.md](../REPOSITORY_DIRECTION.md) for the concrete next
-steps.
+The redesign described in [REPOSITORY_DIRECTION.md](../REPOSITORY_DIRECTION.md)
+has landed in the source tree. Help rendering refinements and optional strict
+grammar modes remain future work; see [PLAN.md](../PLAN.md).

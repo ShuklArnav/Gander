@@ -1,5 +1,12 @@
 import gander from "..";
 
+enum parsing::parsers {
+    flag,
+    option,
+    positional,
+    sentinel,
+}
+
 enum CLI {
     serve {
         const shortdesc: u8[:] = "Serve a directory",
@@ -15,96 +22,41 @@ enum CLI {
     },
 }
 
-fn exec(args) { print("root") }
-fn exec(_: CLI.serve, args: ArgumentValues) {
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);
+    gander::defaultHandleHelp(ctx);
+    print("root")
+}
+
+fn exec(_: CLI.serve, ctx: ExecContext&) {
     print(
         "serve: ",
-        args.isProvided("verbose"),
+        ctx.isProvided("verbose"),
         " ",
-        args.getArg<bool>("verbose"),
+        ctx.getArg<bool>("verbose"),
         " ",
-        args.getArg<i64>("port"),
+        ctx.getArg<i64>("port"),
         " ",
-        args.getArg<bool>("enabled"),
+        ctx.getArg<bool>("enabled"),
         " ",
-        args.getArg<const u8[:]>("output"),
+        ctx.getArg<const u8[:]>("output"),
         " ",
-        args.getArg<const u8[:]>("input"),
+        ctx.getArg<const u8[:]>("input"),
         " ",
-        args.getArg<i64>("count"),
+        ctx.getArg<i64>("count"),
         " ",
-        args.isProvided("count"),
+        ctx.isProvided("count"),
+        " profile=",
+        ctx.getGlobal<const u8[:]>("profile"),
     )
 }
 
-fn customParser(command: gander::Command&, args: u8[:][:]) -> bool {
-    gander::parse(command, args)
-}
-
-fn recordingParser(command: gander::Command&, _: u8[:][:]) -> bool {
-    if command._commands.len != 1 { return false; }
-    let serve = command._commands[0];
-    assert(serve);
-    gander::recordCommand(serve);
-    gander::recordOption(serve, "port", "9091");
-    gander::recordOption(serve, "enabled", "false");
-    gander::recordPositional(serve, 0, "manual.txt");
-    true
-}
-
-fn recordRequiredArguments(serve: gander::Command&) {
-    gander::recordOption(serve, "port", "8080");
-    gander::recordOption(serve, "enabled", "true");
-    gander::recordPositional(serve, 0, "input.txt");
-}
-
-fn unknownOptionParser(command: gander::Command&, _: u8[:][:]) -> bool {
-    let serve = command._commands[0];
-    assert(serve);
-    gander::recordCommand(serve);
-    recordRequiredArguments(serve);
-    gander::recordOption(serve, "unknown", "value");
-    true
-}
-
-fn unknownFlagParser(command: gander::Command&, _: u8[:][:]) -> bool {
-    let serve = command._commands[0];
-    assert(serve);
-    gander::recordCommand(serve);
-    recordRequiredArguments(serve);
-    gander::recordFlag(serve, "unknown");
-    true
-}
-
-fn wrongKindParser(command: gander::Command&, _: u8[:][:]) -> bool {
-    let serve = command._commands[0];
-    assert(serve);
-    gander::recordCommand(serve);
-    recordRequiredArguments(serve);
-    gander::recordFlag(serve, "port");
-    true
-}
-
-fn outOfRangePositionalParser(command: gander::Command&, _: u8[:][:]) -> bool {
-    let serve = command._commands[0];
-    assert(serve);
-    gander::recordCommand(serve);
-    recordRequiredArguments(serve);
-    gander::recordPositional(serve, 2, "extra.txt");
-    true
-}
-
-fn unselectedCommandParser(command: gander::Command&, _: u8[:][:]) -> bool {
-    let serve = command._commands[0];
-    assert(serve);
-    gander::recordCommand(serve);
-    recordRequiredArguments(serve);
-    gander::recordPositional(command, 0, "root.txt");
-    true
-}
-
 fn main() {
-    let cli .= gander::CLI<CLI>("tool", "A parser test");
+    let cli .= gander::CLI<CLI>(
+        "tool",
+        "A parser test",
+        arguments([option<const u8[:]>("profile", "dev", "Global profile")]),
+    );
 
     cli.run<CLI>([
         "tool",
@@ -119,35 +71,25 @@ fn main() {
         "input.txt",
     ]);
 
-    cli.run<CLI>(
-        [
-            "tool",
-            "serve",
-            "--port=9090",
-            "--enabled=false",
-            "--output=custom.txt",
-            "custom-input.txt",
-        ],
-        customParser,
-    );
+    cli.run<CLI>([
+        "tool",
+        "serve",
+        "--port=9090",
+        "--enabled=false",
+        "--output=custom.txt",
+        "custom-input.txt",
+    ]);
+
     cli.run<CLI>(["tool", "serve", "--port=8081", "--enabled=true", "--", "-dash-input.txt"]);
     cli.run<CLI>(["tool", "serve", "--port=8082", "--enabled=true", "explicit.txt", "3"]);
-    cli.run<CLI>(["tool", "serve"], recordingParser);
-    gander::run<CLI>(cli, customParser);
+    cli.run<CLI>(["tool", "--profile", "prod", "serve", "--port=8084", "--enabled=true", "global.txt"]);
 
-    cli.run<CLI>(["tool"], unknownOptionParser);
+    assert(gander::parse(cli, ["tool", "serve", "--port=8083", "--enabled=true", "input.txt"]));
+    assert(gander::parse(cli, ["tool", "--profile=prod", "serve", "--port=8083", "--enabled=true", "input.txt"]));
+    assert(gander::parse(cli, ["tool", "--profile", "serve", "serve", "--port=8083", "--enabled=true", "input.txt"]));
+    assert(!gander::parse(cli, ["tool", "serve", "--profile", "prod", "input.txt"]));
     assert(gander::parseError().len > 0);
-
-    cli.run<CLI>(["tool"], unknownFlagParser);
-    assert(gander::parseError().len > 0);
-
-    cli.run<CLI>(["tool"], wrongKindParser);
-    assert(gander::parseError().len > 0);
-
-    cli.run<CLI>(["tool"], outOfRangePositionalParser);
-    assert(gander::parseError().len > 0);
-
-    cli.run<CLI>(["tool"], unselectedCommandParser);
+    assert(!gander::parse(cli, ["tool", "--profile", "serve", "input.txt"]));
     assert(gander::parseError().len > 0);
 
     assert(!gander::parse(cli, ["tool", "serve", "--unknown", "input.txt"]));
@@ -178,10 +120,12 @@ fn main() {
     assert(!gander::parse(cli, ["tool", "serve", "one.txt", "two.txt"]));
     assert(gander::parseError().len > 0);
 
+    assert(gander::parse(cli, ["tool", "serve", "--help"]));
+    assert(gander::parseError().len == 0);
+
     cli.run<CLI>(["tool", "serve", "--unknown", "input.txt"]);
     cli.run<CLI>(["tool", "serve", "--help"]);
-    // Expected output: the root callback prints once per run, including the
-    // final help and error cases. Successful runs also print the serve
-    // callback; invalid input shows an error and help and skips command
-    // callbacks. Malformed custom records are rejected.
+    // Expected output: successful runs print root and serve callbacks. Invalid
+    // input prints an error and help and skips the serve callback. Help prints
+    // the command tree and skips the serve callback.
 }

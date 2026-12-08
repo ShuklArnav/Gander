@@ -8,6 +8,7 @@ fn main() {
     let cli .= gander::CLI<CLI>(
         "work",
         "A small project and task manager CLI",
+        arguments([flag("verbose", "Show extra detail")]),
     );
 
     print("\x1b[31m", "Test 1", "\x1b[0m");
