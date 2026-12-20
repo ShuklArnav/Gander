@@ -81,17 +81,21 @@ Handlers take `ExecContext&` and read command values by name with `getArg<T>`.
 Use `getArg<const u8[:]>`, `getArg<bool>`, or `getArg<i64>` for built-in values,
 and `getArg<T>` for a custom type. Use `isProvided` to distinguish explicit
 values from defaults. Root values are read with `getGlobal<T>` and
-`isGlobalProvided`. All accessors abort for unknown names, and typed accessors
-abort when stored text cannot be converted. For a command without arguments,
+`isGlobalProvided`. `getArg` and `getGlobal` return `T, bool`; the trailing
+`bool` is false when stored text cannot be converted. In a single-value context
+the first result is returned, so `let port = ctx.getArg<i64>("port")` still
+works. Accessors abort for unknown names. For a command without arguments,
 declare `arguments: Argument[:] = arguments([])`.
 
 Custom types are converted from recorded text by a
-`fn validation::parse(text: const u8[:], _: T) -> T` overload when read with the
-two-argument `getArg<T>`. Pass a different parser as a function value for the
-conversion form: `ctx.getArg<Endpoint>("endpoint", parseEndpoint)`. A custom
-default is stored through its text form, so define
-`fn validation::repr(value: T) -> u8[>..]` when the default must parse back
-predictably.
+`fn validation::parse(text: const u8[:], _: T) -> T, bool` overload when read
+with the two-argument `getArg<T>`. Built-in text is checked before callbacks by
+`fn validation::validate(text: const u8[:], _: T) -> bool`; custom types report
+validity through the trailing `bool` of `validation::parse`. Pass a different
+parser as a function value for the conversion form:
+`ctx.getArg<Endpoint>("endpoint", parseEndpoint)`. A custom default is stored
+through its text form, so define `fn validation::repr(value: T) -> u8[>..]`
+when the default must parse back predictably.
 
 ## Root and global arguments
 

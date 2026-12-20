@@ -1,13 +1,9 @@
-/*********************** Namespace `gander` ***********************/
-
-namespace gander;
-
 // A required positional argument. Add `positional` to `parsing::parsers`.
 fn positional<T>(
     name: const u8[:],
     desc: const u8[:] = "",
-) -> Argument {
-    makeRequiredArgument<T>(name, parsing::parsers.positional, ArgumentRole.positional, desc)
+) -> gander::Argument {
+    gander::makeRequiredArgument<T>(name, parsing::parsers.positional, desc)
 }
 
 // A positional argument with a default. Add `positional` to
@@ -16,11 +12,10 @@ fn positional<T>(
     name:  const u8[:],
     value: T,
     desc:  const u8[:] = "",
-) -> Argument {
-    makeDefaultArgument<T>(
+) -> gander::Argument {
+    gander::makeDefaultArgument<T>(
         name,
         parsing::parsers.positional,
-        ArgumentRole.positional,
         value,
         desc,
     )

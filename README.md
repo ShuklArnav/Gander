@@ -14,8 +14,9 @@ Gander is an extremely thin wrapper with out-of-the-box-like defaults.
   replace, or compose.
 - Parsing and validation are separate concerns. The parser core walks the
   argument tokens once, keeps the current command schema active, and asks the
-  declared parser for each argument to claim tokens. Validation is conversion:
-  `validation::parse` turns recorded text into the declared value type.
+  declared parser for each argument to claim tokens. Validation checks required
+  arguments and built-in value text with `validation::validate`, and conversion
+  turns recorded text into the declared type with `validation::parse`.
 - There is no internal/external API split. If Gander can do something, a user
   can do it too. Gander is meant to be a foundation for other Goose libraries
   as well as for complete CLIs; a library can add Windows-style parsing, for
@@ -118,7 +119,6 @@ fn windowsFlag(name: const u8[:], desc: const u8[:] = "") -> Argument {
     gander::makeDefaultArgument<bool>(
         name,
         parsing::parsers.windowsFlag,
-        gander::ArgumentRole.named,
         false,
         desc,
     )
@@ -155,9 +155,10 @@ Gander treats parsing and conversion as separate stages:
 - **Parsing** is the single-pass token loop. It walks `argv` once and keeps the
   active command schema. For each token it tries the command's named parsers,
   then child selection, then positionals, then reports an error.
-- **Validation** checks required arguments after parsing and applies defaults.
-  `validation::parse` is the conversion hook used when a handler reads a value;
-  it is not the parser stage.
+- **Validation** checks required arguments after parsing, applies defaults, and
+  checks built-in value text with `validation::validate`. `validation::parse`
+  converts recorded text into the declared type and returns a trailing `bool`
+  that reports whether the text was valid; it is not the parser stage.
 
 Global arguments are declared on the root command through
 `CLI<T>(name, desc, rootArguments)`. They are parsed only while the root schema
@@ -257,10 +258,12 @@ its marker and every token after it.
 
 Read command values with `ctx.getArg<T>(name)` and check explicit presence with
 `ctx.isProvided(name)`. Read root values with `ctx.getGlobal<T>(name)` and
-`ctx.isGlobalProvided(name)`. Accessors abort for an unknown name; typed
-accessors abort when recorded text cannot be converted. Value options and
-positionals without defaults are required. Use `arguments([])` for commands with
-no arguments.
+`ctx.isGlobalProvided(name)`. `getArg` and `getGlobal` return `T, bool`; the
+trailing `bool` is false when the recorded text cannot be converted to `T`. In
+a single-value context the first result is returned, so
+`let port = ctx.getArg<i64>("port")` still works. Accessors abort for unknown
+names. Value options and positionals without defaults are required. Use
+`arguments([])` for commands with no arguments.
 
 ### Custom argument types
 
@@ -276,10 +279,12 @@ struct Endpoint {
     port: i64,
 }
 
-fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint {
+fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint, bool {
     let parts = split(text, ':');
+    if parts.len != 2 { return Endpoint { text, 0 }, false; }
     let port, ok = parse_int(parts[1]);
-    Endpoint { parts[0], port }
+    if !ok { return Endpoint { text, 0 }, false; }
+    return Endpoint { parts[0], port }, true;
 }
 
 enum CLI {
@@ -296,11 +301,16 @@ fn exec(_: CLI.connect, ctx: ExecContext&) {
 }
 ```
 
-A conversion function can have any name when it is passed to the two-argument
-form: `ctx.getArg<Endpoint>("endpoint", parseEndpoint)`. Custom defaults are
-stored through their text form, so define
-`fn validation::repr(value: T) -> u8[>..]` for a custom type whose default
-should parse back predictably.
+The trailing `bool` from `validation::parse` reports validity; `getArg` and
+`getGlobal` forward it, so custom types report conversion failures non-abortingly.
+A custom `validation::validate(text, _: T) -> bool` overload mirrors
+`validation::parse` for explicit validity checks, while built-in text is checked
+before callbacks by the core. A conversion function can have any name when it is
+passed to the two-argument form:
+`ctx.getArg<Endpoint>("endpoint", parseEndpoint)`; its signature is also
+`fn(const u8[:], T) -> T, bool`. Custom defaults are stored through their text
+form, so define `fn validation::repr(value: T) -> u8[>..]` for a custom type
+whose default should parse back predictably.
 
 A flag is written as `--name`; a value option accepts either `--name=value` or
 a value in the next token. `--` ends named parsing, and `-h`/`--help` request

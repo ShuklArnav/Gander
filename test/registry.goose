@@ -6,7 +6,6 @@ enum parsing::parsers {
     flag,
     option,
     positional,
-    sentinel,
     hashOption { marker: u8 = '#' },
 }
 
@@ -17,7 +16,6 @@ fn hashOption(
     gander::makeRequiredArgument<const u8[:]>(
         name,
         parsing::parsers.hashOption { marker: '#' },
-        gander::ArgumentRole.named,
         desc,
     )
 }

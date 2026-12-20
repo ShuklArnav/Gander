@@ -119,7 +119,7 @@ fn appendArgument(command: Command&, argument: Argument) {
     command._arguments = argumentPool.realloc_slice(command._arguments, index + 1);
     command._arguments[index] = argument;
 
-    if argument.role == ArgumentRole.positional {
+    if argument.kind == parsing::parsers.positional {
         let positionalIndex = command._positionals.len;
         command._positionals = indexPool.realloc_slice(
             command._positionals,

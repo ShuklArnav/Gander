@@ -1,13 +1,9 @@
-/*********************** Namespace `gander` ***********************/
-
-namespace gander;
-
 // A required value option. Add `option` to `parsing::parsers`.
 fn option<T>(
     name: const u8[:],
     desc: const u8[:] = "",
-) -> Argument {
-    makeRequiredArgument<T>(name, parsing::parsers.option, ArgumentRole.named, desc)
+) -> gander::Argument {
+    gander::makeRequiredArgument<T>(name, parsing::parsers.option, desc)
 }
 
 // A value option with a default. Add `option` to `parsing::parsers`.
@@ -15,8 +11,8 @@ fn option<T>(
     name:  const u8[:],
     value: T,
     desc:  const u8[:] = "",
-) -> Argument {
-    makeDefaultArgument<T>(name, parsing::parsers.option, ArgumentRole.named, value, desc)
+) -> gander::Argument {
+    gander::makeDefaultArgument<T>(name, parsing::parsers.option, value, desc)
 }
 
 fn parsing::parser(
@@ -26,22 +22,17 @@ fn parsing::parser(
 ) -> gander::ParserResult {
     let current = ctx.token();
     if current.len < 3 { return gander::ParserResult.noMatch; }
-    if current[0] != '-' || current[1] != '-' {
+    if current[..2] != "--" {
         return gander::ParserResult.noMatch;
     }
 
-    var equals = -1;
-    var index = 2;
-    while index < current.len {
-        if current[index] == '=' {
-            equals = index;
-            break;
-        }
-        index += 1;
-    }
+    const equals = current.position('=');
+    const name = if equals >= 0 {
+        current[2..equals]
+    } else {
+        current[2..]
+    };
 
-    var name = current[2..];
-    if equals >= 0 { name = current[2..equals]; }
     if name != argument.name { return gander::ParserResult.noMatch; }
 
     if equals >= 0 {

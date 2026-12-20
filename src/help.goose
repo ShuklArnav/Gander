@@ -16,7 +16,7 @@ recursive fn list(command: Command, depth: i64, out: u8[>..]&) {
     }
     for argument in command._arguments {
         for i in depth + 1 { format(out, "    "); }
-        if argument.role == ArgumentRole.positional {
+        if argument.kind == parsing::parsers.positional {
             let name: u8[>..] = argument.name;
             name.to_upper();
             format(out, name, "    ", argument.desc, "\n");
@@ -28,7 +28,5 @@ recursive fn list(command: Command, depth: i64, out: u8[>..]&) {
 
 // Overload `format` for `Command`.
 fn format(out: u8[>..]&, command: Command) {
-    var buf: u8[>..] = [];
-    list(command, 0, buf);
-    format(out, buf);
+    list(command, 0, out);
 }

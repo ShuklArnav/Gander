@@ -60,10 +60,11 @@ declared `Argument` and a `ParserContext`; it recognizes token syntax such as
 `--name`, `--name=value`, a bare word, or a trailing marker. It preserves the
 raw token text and reports a result.
 
-**Validation** is conversion plus required-argument checks. After the token
-loop, Gander checks that required arguments were supplied, applies defaults, and
-exposes recorded text through `getArg<T>`. `validation::parse` converts text to
-the declared type when a handler reads a value. It is not the parser stage.
+**Validation** checks required arguments and built-in value text, applies
+defaults, and exposes recorded text through `getArg<T>`. `validation::validate`
+checks built-in value text before callbacks run. `validation::parse` converts
+text to the declared type when a handler reads a value and returns `T, bool`
+rather than aborting on invalid input. Neither is the parser stage.
 
 This boundary matters because syntax and semantics change independently:
 
@@ -74,7 +75,10 @@ This boundary matters because syntax and semantics change independently:
 - `#flag` is a custom syntax, but it still resolves to an ordinary declared
   argument through its own parser variant.
 - `validation::parse` is a conversion hook. It never decides which token belongs
-  to which argument.
+  to which argument, and its trailing `bool` reports conversion validity without
+  aborting.
+- `validation::validate` mirrors `validation::parse` for validation-only checks
+  and never decides token ownership either.
 
 The command-aware core makes global arguments work naturally: the root schema is
 active until a child is selected, so `--config prod serve` parses `--config` as a

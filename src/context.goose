@@ -1,7 +1,5 @@
 /*********************** Namespace `gander` ***********************/
 
-import slice_pool;
-
 namespace gander;
 
 /******************/
@@ -20,7 +18,7 @@ enum ParserResult {
 /*****************/
 
 struct ParsedValue {
-    command: CommandPtr,
+    command: Command?,
     name:    const u8[:],
     text:    const u8[:],
 }
@@ -30,23 +28,22 @@ struct ParsedValue {
 // `parse`, not global state.
 root struct ParseSession {
     tokens:        const u8[:][>..] = [],
-    selected:      CommandPtr[>..]  = [],
+    selected:      Command?[>..]    = [],
     values:        ParsedValue[>..] = [],
     text:          u8[>..]          = [],
     errorBuffer:   u8[>..]          = [],
     errorText:     const u8[:]      = "",
-    errorCommand:  CommandPtr       = null,
+    errorCommand:  Command?         = null,
     helpRequested: bool             = false,
-    helpCommand:   CommandPtr       = null,
+    helpCommand:   Command?         = null,
 }
 
 // The context passed to a `parsing::parser` overload. `index` points at the
 // current token and is advanced by the parser.
 struct ParserContext {
-    session:        ParseSession&,
-    command:        Command&,
-    index:          i64,
-    optionsEnabled: bool,
+    session: ParseSession&,
+    command: Command&,
+    index:   i64,
 }
 
 /***************/
@@ -69,10 +66,10 @@ struct ArgumentSet {
 // holds the current callback's command values; `global` always holds the root
 // command's values.
 root struct ExecContext {
-    root:          CommandPtr,
-    command:       CommandPtr  = null,
-    helpCommand:   CommandPtr  = null,
-    errorCommand:  CommandPtr  = null,
+    root:          Command?,
+    command:       Command?    = null,
+    helpCommand:   Command?    = null,
+    errorCommand:  Command?    = null,
     local:         ArgumentSet = ArgumentSet { .. },
     global:        ArgumentSet = ArgumentSet { .. },
     error:         const u8[:] = "",
@@ -100,22 +97,8 @@ fn advance(ctx: ParserContext&, count: i64 = 1) {
 }
 
 fn record(ctx: ParserContext&, name: const u8[:], value: const u8[:]) {
-    let link: CommandPtr = ctx.command;
+    let link: Command? = ctx.command;
     ctx.session.values.push(ParsedValue { command: link, name: name, text: value });
-}
-
-// Parser-generated text needs stable backing storage that outlives the parser.
-// `recordComposed` copies a built value into a pooled buffer and records it.
-var composedValueText = slice_pool<u8> {};
-
-fn resetComposedValues() {
-    composedValueText.recycle_all();
-}
-
-fn recordComposed(ctx: ParserContext&, name: const u8[:], value: const u8[:]) {
-    let stored = composedValueText.alloc_slice(value.len);
-    for i in value.len { stored[i] = value[i]; }
-    ctx.record(name, stored);
 }
 
 // Every token from the current index to the end.
@@ -133,7 +116,7 @@ fn fail(ctx: ParserContext&, message: const u8[:], detail: const u8[:]) {
 
 fn requestHelp(ctx: ParserContext&) {
     ctx.session.helpRequested = true;
-    let link: CommandPtr = ctx.command;
+    let link: Command? = ctx.command;
     ctx.session.helpCommand .= link;
 }
 
@@ -149,17 +132,17 @@ fn text(set: ArgumentSet&, name: const u8[:]) -> const u8[:] {
 }
 
 // Return a parsed argument by name. A `validation::parse` overload for `T`
-// does the conversion.
-fn getArg<T>(set: ArgumentSet&, name: const u8[:]) -> T {
-    getArg<T>(set, name, validation::parse)
+// does the conversion and reports whether the text is valid.
+fn getArg<T>(set: ArgumentSet&, name: const u8[:]) -> T, bool {
+    return getArg<T>(set, name, validation::parse)
 }
 
 // Return a parsed argument by name, converting a custom value with `parser`.
-fn getArg<T, F: fn(const u8[:], T) -> T>(
+fn getArg<T, F>(
     set:  ArgumentSet&,
     name: const u8[:],
-) -> T {
-    F(set.text(name), default<T>())
+) -> T, bool {
+    return F(set.text(name), default<T>())
 }
 
 // Whether the argument was explicitly present in the input.
@@ -171,15 +154,15 @@ fn isProvided(set: ArgumentSet&, name: const u8[:]) -> bool {
 }
 
 // Read a value from the current command's namespace.
-fn getArg<T>(ctx: ExecContext&, name: const u8[:]) -> T {
-    getArg<T>(ctx.local, name)
+fn getArg<T>(ctx: ExecContext&, name: const u8[:]) -> T, bool {
+    return getArg<T>(ctx.local, name)
 }
 
-fn getArg<T, F: fn(const u8[:], T) -> T>(
+fn getArg<T, F>(
     ctx:  ExecContext&,
     name: const u8[:],
-) -> T {
-    getArg<T>(ctx.local, name, F)
+) -> T, bool {
+    return getArg<T>(ctx.local, name, F)
 }
 
 fn isProvided(ctx: ExecContext&, name: const u8[:]) -> bool {
@@ -187,15 +170,15 @@ fn isProvided(ctx: ExecContext&, name: const u8[:]) -> bool {
 }
 
 // Read a value from the root/global namespace.
-fn getGlobal<T>(ctx: ExecContext&, name: const u8[:]) -> T {
-    getArg<T>(ctx.global, name)
+fn getGlobal<T>(ctx: ExecContext&, name: const u8[:]) -> T, bool {
+    return getArg<T>(ctx.global, name)
 }
 
-fn getGlobal<T, F: fn(const u8[:], T) -> T>(
+fn getGlobal<T, F>(
     ctx:  ExecContext&,
     name: const u8[:],
-) -> T {
-    getArg<T>(ctx.global, name, F)
+) -> T, bool {
+    return getArg<T>(ctx.global, name, F)
 }
 
 fn isGlobalProvided(ctx: ExecContext&, name: const u8[:]) -> bool {

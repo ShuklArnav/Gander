@@ -4,10 +4,11 @@ Gander separates parsing from validation:
 
 - **Parsing** is the single-pass token loop. It recognizes token syntax, keeps
   the current command schema active, selects subcommands, and records raw text.
-- **Validation** checks required arguments, applies defaults, and converts text
-  through `validation::parse` when a handler reads a value.
+- **Validation** checks required arguments, applies defaults, and checks
+  built-in value text with `validation::validate`. `validation::parse` converts
+  recorded text when a handler reads a value and returns `T, bool`.
 
-`validation::parse` is a conversion hook, not the parser stage.
+`validation::parse` and `validation::validate` are not the parser stage.
 
 ## The single pass
 
@@ -138,25 +139,31 @@ default uses the three-argument form so it is not read as a description.
 
 The built-in value types are `const u8[:]`, `bool`, and `i64`. Boolean options
 accept `true` or `false`. `ctx.isProvided(name)` reports explicit presence,
-including when a value has a default. All accessors abort for an unknown name,
-and typed accessors abort when stored text cannot be converted. A value option
-or positional without a default is required. Commands with no arguments use
-`arguments([])`.
+including when a value has a default. All accessors abort for an unknown name.
+`getArg` and `getGlobal` return `T, bool`, where the trailing `bool` is false
+when stored text cannot be converted; in a single-value context the first result
+is returned. Built-in text is checked before callbacks by
+`validation::validate`; custom types report validity through
+`validation::parse`. A value option or positional without a default is required.
+Commands with no arguments use `arguments([])`.
 
 ## Custom argument types
 
 Declare a custom positional or option with the same helpers and read it with
-`getArg<T>`. A `validation::parse` overload is used by the two-argument form:
+`getArg<T>`. A `validation::parse` overload is used by the two-argument form and
+returns `T, bool`:
 
 ```goose
 import std;
 
 struct Endpoint { host: const u8[:], port: i64 }
 
-fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint {
+fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint, bool {
     let parts = split(text, ':');
+    if parts.len != 2 { return Endpoint { text, 0 }, false; }
     let port, ok = parse_int(parts[1]);
-    Endpoint { parts[0], port }
+    if !ok { return Endpoint { text, 0 }, false; }
+    return Endpoint { parts[0], port }, true;
 }
 
 enum CLI {
@@ -174,19 +181,23 @@ fn exec(_: CLI.connect, ctx: ExecContext&) {
 ```
 
 Use `ctx.getArg<Endpoint>("endpoint", parseEndpoint)` when the conversion
-function has another name or lives in a namespace. Custom values are recorded as
-text and converted when the handler reads them. A custom default is stored
-through its text form with `repr`, so define
+function has another name or lives in a namespace; its signature is also
+`fn(const u8[:], T) -> T, bool`. Custom values are recorded as text and
+converted when the handler reads them. A custom `validation::validate(text, _: T)
+-> bool` overload can provide a separate validity check. A custom default is
+stored through its text form with `repr`, so define
 `fn validation::repr(value: T) -> u8[>..]` when the default should parse back
 predictably.
 
 ## Errors and lifecycle
 
-Unknown options, flags with values, missing required values, invalid typed
-values, and extra positionals produce one singular error. Gander does not print
-it automatically. The root callback runs after parsing with the error in
-`ctx.error`; call `gander::defaultHandleErrors(ctx)` to print it and stop command
-callbacks, or handle it yourself.
+Unknown options, flags with values, missing required values, invalid built-in
+typed values, and extra positionals produce one singular error. Conversion
+failures for custom types are reported by the trailing `bool` of
+`getArg`/`getGlobal`. Gander does not print errors automatically. The root
+callback runs after parsing with the error in `ctx.error`; call
+`gander::defaultHandleErrors(ctx)` to print it and stop command callbacks, or
+handle it yourself.
 
 After a successful parse and validation, Gander calls each selected command in
 root-to-leaf order. The root callback runs first on every invocation, including

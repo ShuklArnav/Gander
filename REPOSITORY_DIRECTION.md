@@ -43,9 +43,9 @@ machinery as composable, public Goose code.
 2. **Parser variants carry semantic roles.**
    `ArgumentKind` is removed. `Argument.kind` is a `parsing::parsers` variant.
    A style that supports several roles provides separate variants, for example a
-   third-party `windowsFlag` and `windowsOption`. `ArgumentRole` remains an
-   internal-facing role (`positional` or `named`) that the core uses for
-   precedence and help.
+   third-party `windowsFlag` and `windowsOption`. There is no separate role
+   field: `parsing::parsers.positional` is positional and every other variant is
+   named.
 
 3. **Parser dispatch is compile-time and flat.**
    The core expands the parser enum and calls the matching `parsing::parser`
@@ -59,7 +59,8 @@ machinery as composable, public Goose code.
 5. **The context API replaces `ArgumentValue`/`ArgumentValues`.**
    `getArg<T>` and `isProvided` are context accessors. `ArgumentValue` no longer
    exists. Text values live in an `ArgumentSet`; provided state is tracked per
-   name in that set.
+   name in that set. `getArg<T>` returns `T, bool` so conversion failures report
+   validity without aborting.
 
 6. **Variant matching uses `match` with `const for`.**
    The parser core matches `Argument.kind` against `parsing::parsers` variants
@@ -76,9 +77,14 @@ machinery as composable, public Goose code.
    `Argument.meta` rather than in the enum payload. Goose cannot safely copy a
    text payload from a caller-owned array into pooled declaration storage.
 
-8. **`validation::*` is conversion only.**
-   Parsing uses the schema directly. `validation::parse` converts recorded text
-   into a declared value type. `validation::repr` renders a default back to text.
+8. **`validation::*` is conversion and validation.**
+   Parsing uses the schema directly. `validation::parse(text, _: T) -> T, bool`
+   converts recorded text into a declared value type and reports validity without
+   aborting. `validation::validate(text, _: T) -> bool` mirrors that overload
+   shape for validation-only checks. Built-in value text is checked before
+   callbacks run by the core; custom types report validity through the trailing
+   `bool` of `validation::parse`. `validation::repr` renders a default back to
+   text.
 
 9. **The core algorithm is token-driven.**
    The core walks `argv` once and tracks the current command. It does not split

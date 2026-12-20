@@ -6,19 +6,18 @@ namespace gander;
 /* Argument resolution */
 /***********************/
 
-fn makeArgumentSet(command: CommandRef, session: ParseSession&) -> ArgumentSet {
+fn makeArgumentSet(command: Command&, session: ParseSession&) -> ArgumentSet {
+    var parsedValues = dictionary<const u8[:], ParsedValue> {};
+    for parsed in session.values {
+        if sameCommand(parsed.command, command) {
+            parsedValues.insert(parsed.name, parsed);
+        }
+    }
+
     var set = ArgumentSet { .. };
     for argument in command._arguments {
-        var foundIndex: i64 = -1;
-        for index in 0..session.values.len {
-            let parsed = session.values[index];
-            if sameCommand(parsed.command, command) && parsed.name == argument.name {
-                foundIndex = index;
-            }
-        }
-
-        if foundIndex >= 0 {
-            let parsed = session.values[foundIndex];
+        let parsed = get(parsedValues, argument.name);
+        if parsed {
             set.values.insert(
                 argument.name,
                 ArgumentEntry { text: parsed.text, provided: true },
@@ -33,7 +32,7 @@ fn makeArgumentSet(command: CommandRef, session: ParseSession&) -> ArgumentSet {
     set
 }
 
-fn deepestSelected(session: ParseSession&) -> CommandPtr {
+fn deepestSelected(session: ParseSession&) -> Command? {
     if session.selected.len <= 1 { return null; }
     session.selected[session.selected.len - 1]
 }
@@ -44,7 +43,7 @@ fn deepestSelected(session: ParseSession&) -> CommandPtr {
 
 recursive fn dispatchChild<T>(
     _:         T&,
-    root:      CommandRef,
+    root:      Command&,
     session:   ParseSession&,
     index:     i64,
     globalSet: ArgumentSet&,
@@ -54,7 +53,7 @@ recursive fn dispatchChild<T>(
 
 // Dispatch the commands recorded by the parser, in root-to-leaf order.
 recursive fn dispatch<T>(
-    root:      CommandRef,
+    root:      Command&,
     session:   ParseSession&,
     index:     i64,
     globalSet: ArgumentSet&,
@@ -70,7 +69,7 @@ recursive fn dispatch<T>(
         if command.name == NAME {
             let variant = VARIANT { .. };
             let local = makeArgumentSet(command, session);
-            let rootLink: CommandPtr = root;
+            let rootLink: Command? = root;
             let ctx = ExecContext {
                 root:          rootLink,
                 command:       deepestSelected(session),
@@ -132,9 +131,8 @@ fn defaultHandleHelp(ctx: ExecContext&) {
 /* Running             */
 /***********************/
 
-fn runParsed<T>(root: CommandRef, source) {
+fn runParsed<T>(root: Command&, source) {
     resetDispatch();
-    resetComposedValues();
 
     var session = ParseSession { .. };
     loadArguments(session, source);
@@ -148,7 +146,7 @@ fn runParsed<T>(root: CommandRef, source) {
     }
     rememberParseError(session.errorText);
 
-    let rootLink: CommandPtr = root;
+    let rootLink: Command? = root;
     let globalSet = makeArgumentSet(root, session);
     let rootContext = ExecContext {
         root:          rootLink,
@@ -172,11 +170,11 @@ fn runParsed<T>(root: CommandRef, source) {
 }
 
 // Run using the default parser and process arguments.
-fn run<T>(command: CommandRef) {
+fn run<T>(command: Command&) {
     runParsed<T>(command, args());
 }
 
 // Run using the default parser and an explicit argument list.
-fn run<T>(command: CommandRef, source) {
+fn run<T>(command: Command&, source) {
     runParsed<T>(command, source);
 }

@@ -2,8 +2,9 @@
 
 > [!NOTE]
 > Gander separates parsing from validation. Parsing is the single-pass,
-> command-aware token loop. Validation checks required arguments and converts
-> recorded text with `validation::parse`. See [Philosophy](philosophy.md) and
+> command-aware token loop. Validation checks required arguments and checks
+> built-in value text with `validation::validate`; `validation::parse` converts
+> recorded text when a handler reads it. See [Philosophy](philosophy.md) and
 > [Repository direction](../REPOSITORY_DIRECTION.md).
 
 ## Parser registry
@@ -65,7 +66,6 @@ Passed as `ctx: ParserContext&` to a parser.
 | `ctx.remaining()` | Tokens from `ctx.index` to the end. |
 | `ctx.advance(count?)` | Advance `ctx.index`; the default is one token. |
 | `ctx.record(name, text)` | Record text for the current command. |
-| `ctx.recordComposed(name, text)` | Copy parser-built text into stable storage and record it. |
 | `ctx.fail(message)` | Record a parse error for the current command. |
 | `ctx.fail(message, detail)` | Record a parse error with an appended detail. |
 | `ctx.requestHelp()` | Request help for the current command. |
@@ -121,8 +121,8 @@ command with no arguments.
 ### `arguments(args)`
 
 Builds a declaration-order `Argument[:]` from `Argument` declarations. It
-rejects duplicate names and copies names, descriptions, metadata, and defaults
-into pooled storage. Declaration order also sets positional order.
+rejects duplicate names and copies names, descriptions, and defaults into pooled
+storage. Declaration order also sets positional order.
 
 ### `positional<T>(name, desc?)`
 
@@ -167,17 +167,15 @@ The declaration record returned by the helpers:
 | `name` | `const u8[:]` | Argument name. |
 | `desc` | `const u8[:]` | Help description. |
 | `kind` | `parsing::parsers` | Parser variant. |
-| `role` | `ArgumentRole` | `positional` or `named`; used for core precedence. |
-| `meta` | `const u8[:]` | Text metadata for the parser, such as a sentinel marker. |
-| `typeName` | `const u8[:]` | `text`, `bool`, `i64`, or `custom`. |
+| `validation` | `ValidationKind` | Validation category: `text`, `boolean`, `integer`, or `custom`. |
 | `defaultText` | `const u8[:]` | Rendered default text. |
 | `required` | `bool` | Whether validation requires the argument. |
 
-### `makeRequiredArgument<T>(name, kind, role, desc?, meta?)`
+### `makeRequiredArgument<T>(name, kind, desc?)`
 
 The public constructor used by argument files for a required argument.
 
-### `makeDefaultArgument<T>(name, kind, role, value, desc?, meta?)`
+### `makeDefaultArgument<T>(name, kind, value, desc?)`
 
 The public constructor used by argument files for an argument with a default.
 
@@ -202,22 +200,35 @@ The root callback receives the same set in `local` and `global`.
 
 | Function | Meaning |
 | --- | --- |
-| `ctx.getArg<T>(name)` | Read a command value, converting with `validation::parse`. |
-| `ctx.getArg<T>(name, parser)` | Read a command value with an explicit conversion function. |
+| `ctx.getArg<T>(name)` | Read a command value, converting with `validation::parse`; returns `T, bool`. |
+| `ctx.getArg<T>(name, parser)` | Read a command value with an explicit conversion function; returns `T, bool`. |
 | `ctx.isProvided(name)` | Whether the command value was explicitly present. |
-| `ctx.getGlobal<T>(name)` | Read a root value. |
-| `ctx.getGlobal<T>(name, parser)` | Read a root value with an explicit conversion function. |
+| `ctx.getGlobal<T>(name)` | Read a root value; returns `T, bool`. |
+| `ctx.getGlobal<T>(name, parser)` | Read a root value with an explicit conversion function; returns `T, bool`. |
 | `ctx.isGlobalProvided(name)` | Whether the root value was explicitly present. |
 
 The built-in value types are `const u8[:]`, `bool` (`true` or `false`), and
-`i64`. Any other `T` is a custom type. A custom default is stored through its
-text form with `validation::repr`, so define
+`i64`. Any other `T` is a custom type. The trailing `bool` from `getArg` and
+`getGlobal` is false when the recorded text cannot be converted to `T`; in a
+single-value context the first result is returned. A custom default is stored
+through its text form with `validation::repr`, so define
 `fn validation::repr(value: T) -> u8[>..]` when the default should parse back
-predictably. Accessors abort for an unknown name; typed accessors abort when
-recorded text cannot be converted.
+predictably. Accessors abort for unknown names.
 
 `ArgumentSet` and the generic `getArg`/`isProvided` overloads are public, so a
 user can read a set directly when building a custom context.
+
+### Validation hooks
+
+- `validation::parse(text, _: T) -> T, bool` converts recorded text and reports
+  whether it was valid. It never aborts on invalid built-in text.
+- `validation::validate(text, _: T) -> bool` checks built-in text before
+  callbacks run. Custom types are accepted during core validation and report
+  validity through `validation::parse` when read.
+- `validation::repr(value: T) -> u8[>..]` renders a default as text.
+
+Overloads are provided for `const u8[:]`, `bool`, and `i64`. Custom types
+provide their own `validation::parse` and, when defaulted, `validation::repr`.
 
 ## Lifecycle
 

@@ -45,14 +45,13 @@ fn hashOption(name: const u8[:], desc: const u8[:] = "") -> Argument {
     gander::makeRequiredArgument<const u8[:]>(
         name,
         parsing::parsers.hashOption,
-        gander::ArgumentRole.named,
         desc,
     )
 }
 ```
 
-`ArgumentRole` is the core-facing role (`positional` or `named`) used for
-precedence and help, not a syntax kind.
+The variant decides whether the core treats an argument as positional or named:
+`parsing::parsers.positional` is positional, all other variants are named.
 
 ## Replace the whole-argv custom parser
 
@@ -141,14 +140,17 @@ v1 used a global `fn parse(const u8[:]) -> T` for a custom type. v2 uses the
 
 ```goose
 // v2
-fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint {
-    // ...
+fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint, bool {
+    // Return the converted value and whether the text was valid.
 }
 ```
 
-`validation::repr` renders a custom default back to text. Use the explicit
-`ctx.getArg<T>(name, conversion)` form when the conversion function has another
-name.
+`validation::validate(text, _: T) -> bool` provides the same overload shape for
+validation-only checks. `validation::parse` never aborts on invalid input and
+reports validity through its trailing `bool`; `getArg` and `getGlobal` return
+`T, bool`. `validation::repr` renders a custom default back to text. Use the
+explicit `ctx.getArg<T>(name, conversion)` form when the conversion function has
+another name; its signature is also `fn(const u8[:], T) -> T, bool`.
 
 ## Root callback timing and lifecycle
 

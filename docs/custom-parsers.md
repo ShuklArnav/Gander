@@ -39,16 +39,15 @@ fn hashOption(
     gander::makeRequiredArgument<const u8[:]>(
         name,
         parsing::parsers.hashOption { marker: '#' },
-        gander::ArgumentRole.named,
         desc,
     )
 }
 ```
 
 `makeRequiredArgument<T>` and `makeDefaultArgument<T>` are public constructors.
-The role is `ArgumentRole.named` or `ArgumentRole.positional`. The role tells
-the core whether to try the parser before or after child selection and how to
-render help. `meta` is an optional text field for parser metadata.
+The parser variant decides whether the core treats an argument as positional or
+named: `parsing::parsers.positional` is positional, all other variants are
+named. The validation category is derived from `T` when the helper is expanded.
 
 Write the parser overload:
 
@@ -144,7 +143,6 @@ fn windowsOption(name: const u8[:], desc: const u8[:] = "") -> Argument {
     gander::makeRequiredArgument<const u8[:]>(
         name,
         parsing::parsers.windowsOption { prefix: '/' },
-        gander::ArgumentRole.named,
         desc,
     )
 }

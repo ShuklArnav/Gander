@@ -4,7 +4,6 @@ enum parsing::parsers {
     flag,
     option,
     positional,
-    sentinel,
 }
 
 var ran = 0;

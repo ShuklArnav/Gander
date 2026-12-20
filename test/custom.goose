@@ -5,7 +5,6 @@ enum parsing::parsers {
     flag,
     option,
     positional,
-    sentinel,
 }
 
 struct Point {
@@ -14,14 +13,14 @@ struct Point {
 }
 
 // A custom type is converted by a `validation::parse` overload when the handler
-// calls `getArg<T>`.
-fn validation::parse(text: const u8[:], _: Point) -> Point {
+// calls `getArg<T>`. The trailing bool reports whether the text was valid.
+fn validation::parse(text: const u8[:], _: Point) -> Point, bool {
     let parts = split(text, ':');
-    assert(parts.len == 2);
+    if parts.len != 2 { return Point { 0, 0 }, false; }
     let x, xOk = parse_int(parts[0]);
     let y, yOk = parse_int(parts[1]);
-    assert(xOk && yOk);
-    Point { x, y }
+    if !xOk || !yOk { return Point { 0, 0 }, false; }
+    return Point { x, y }, true;
 }
 
 struct Level {
@@ -30,10 +29,10 @@ struct Level {
 
 // An explicit conversion function can have any name and is passed to
 // `getArg<T>`.
-fn customParsers::parseLevel(text: const u8[:], _: Level) -> Level {
+fn customParsers::parseLevel(text: const u8[:], _: Level) -> Level, bool {
     let value, ok = parse_int(text);
-    assert(ok);
-    Level { value }
+    if !ok { return Level { 0 }, false; }
+    return Level { value }, true;
 }
 
 // Custom defaults are stored through their text form, so a repr overload makes
@@ -69,7 +68,7 @@ fn exec(ctx: ExecContext&) {
 }
 
 fn exec(_: CLI.point, ctx: ExecContext&) {
-    let point = ctx.getArg<Point>("point");
+    let point, ok = ctx.getArg<Point>("point");
     print(
         "point: ",
         point.x,
@@ -81,6 +80,8 @@ fn exec(_: CLI.point, ctx: ExecContext&) {
         ctx.getArg<i64>("scale"),
         " verbose=",
         ctx.getArg<bool>("verbose"),
+        " valid=",
+        ok,
     );
 }
 
@@ -92,11 +93,15 @@ fn exec(_: CLI.level, ctx: ExecContext&) {
 fn main() {
     let cli .= gander::CLI<CLI>("custom", "Custom argument types");
     cli.run<CLI>(["custom", "point", "3:4", "--label", "origin", "--scale", "2", "--verbose"]);
+    // Invalid custom text does not abort; the trailing bool reports failure.
+    cli.run<CLI>(["custom", "point", "not-a-point"]);
     cli.run<CLI>(["custom", "level"]);
     cli.run<CLI>(["custom", "level", "5"]);
     // Expected output:
     // root
-    // point: 3,4 label=origin scale=2 verbose=true
+    // point: 3,4 label=origin scale=2 verbose=true valid=true
+    // root
+    // point: 0,0 label= scale=1 verbose=false valid=false
     // root
     // level: 2 provided=false
     // root
