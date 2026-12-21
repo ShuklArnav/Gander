@@ -107,7 +107,7 @@ They receive an `ExecContext&`:
 // v2
 fn exec(_: CLI.serve, ctx: ExecContext&) {
     print(ctx.getArg<const u8[:]>("directory"));
-    if ctx.isProvided("directory") {
+    if ctx.getSource("directory") == gander::ArgumentSource.commandline {
         print(" supplied");
     }
 }
@@ -119,11 +119,11 @@ The mapping is:
 | --- | --- |
 | `gander::get<T>(values, name)` | `ctx.getArg<T>(name)` |
 | `gander::get<T>(values, name, parser)` | `ctx.getArg<T>(name, parser)` |
-| `gander::isProvided(values, name)` | `ctx.isProvided(name)` |
+| `gander::isProvided(values, name)` | `ctx.getSource(name) == gander::ArgumentSource.commandline` |
 | `ArgumentValues` | `ExecContext&` |
 
-Global arguments are new. Declare them through the third parameter of `CLI<T>`
-and read them with `ctx.getGlobal<T>` and `ctx.isGlobalProvided`:
+Root arguments are declared through the third parameter of `CLI<T>`. Child
+commands read them through the parent context chain:
 
 ```goose
 let cli .= gander::CLI<CLI>(
@@ -132,6 +132,9 @@ let cli .= gander::CLI<CLI>(
     arguments([option<const u8[:]>("profile", "dev", "Profile name")]),
 );
 ```
+
+Inside a direct child of the root, `ctx.parent.getArg<const u8[:]>("profile")`
+reads the root value. Deeper commands walk `parent` or call `ctx.findRoot()`.
 
 ## Move custom conversion into `validation`
 
@@ -147,10 +150,10 @@ fn validation::parse(text: const u8[:], _: Endpoint) -> Endpoint, bool {
 
 `validation::validate(text, _: T) -> bool` provides the same overload shape for
 validation-only checks. `validation::parse` never aborts on invalid input and
-reports validity through its trailing `bool`; `getArg` and `getGlobal` return
-`T, bool`. `validation::repr` renders a custom default back to text. Use the
-explicit `ctx.getArg<T>(name, conversion)` form when the conversion function has
-another name; its signature is also `fn(const u8[:], T) -> T, bool`.
+reports validity through its trailing `bool`; `getArg` returns `T, bool`.
+`validation::repr` renders a custom default back to text. Use the explicit
+`ctx.getArg<T>(name, conversion)` form when the conversion function has another
+name; its signature is also `fn(const u8[:], T) -> T, bool`.
 
 ## Root callback timing and lifecycle
 

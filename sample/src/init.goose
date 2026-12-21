@@ -24,6 +24,7 @@ fn exec(ctx: ExecContext&) {
 }
 
 fn exec(_: CLI.project, ctx: ExecContext&) {
-    print("Project workspace (verbose=", ctx.getGlobal<bool>("verbose"), ")")
+    let root = ctx.findRoot();
+    print("Project workspace (verbose=", root.getArg<bool>("verbose"), ")")
 }
 fn exec(_: CLI.task, _ctx: ExecContext&) { print("Task workspace") }

@@ -24,13 +24,19 @@ enum CLI {
 fn exec(ctx: ExecContext&) {
     gander::defaultHandleErrors(ctx);
     gander::defaultHandleHelp(ctx);
-    print("root")
+    print("root", " profile=", ctx.getArg<const u8[:]>("profile"));
 }
 
 fn exec(_: CLI.serve, ctx: ExecContext&) {
+    const parent .= ctx.parent;
+    const profile = if parent {
+        parent.getArg<const u8[:]>("profile")
+    } else {
+        "null"
+    };
     print(
         "serve: ",
-        ctx.isProvided("verbose"),
+        ctx.getSource("verbose") == gander::ArgumentSource.commandline,
         " ",
         ctx.getArg<bool>("verbose"),
         " ",
@@ -44,9 +50,9 @@ fn exec(_: CLI.serve, ctx: ExecContext&) {
         " ",
         ctx.getArg<i64>("count"),
         " ",
-        ctx.isProvided("count"),
+        ctx.getSource("count") == gander::ArgumentSource.commandline,
         " profile=",
-        ctx.getGlobal<const u8[:]>("profile"),
+        profile,
     )
 }
 

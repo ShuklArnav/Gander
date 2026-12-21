@@ -16,6 +16,7 @@ fn make(
         name:         name,
         shortdesc:    shortdesc,
         desc:         desc,
+        _id:          commandpool.items.len,
         _commands:    commands.alloc_slice(0),
         _arguments:   argumentPool.alloc_slice(0),
         _positionals: indexPool.alloc_slice(0),
@@ -27,8 +28,9 @@ fn make(
 /* The Root `Command` */
 /**********************/
 
-// Create the root `Command`. Root arguments are global: they are parsed while
-// the root schema is active, before a child command is selected.
+// Create the root `Command`. Root arguments are parsed while the root schema
+// is active, before a child command is selected. Descendant commands reach
+// them through the context parent chain.
 fn CLI(
     name:          const u8[:],
     desc:          const u8[:] = "",
@@ -108,36 +110,50 @@ recursive fn command<T>(com: Command&) -> Command& {
 /* Argument attachment     */
 /***************************/
 
-fn appendArgument(command: Command&, argument: Argument) {
+fn addArguments(command: Command&, args: Argument[:]) {
+    var seen = dictionary<const u8[:], bool> {};
     for existing in command._arguments {
-        if existing.name == argument.name {
+        seen.insert(existing.name, true);
+    }
+
+    var positionalCount = 0;
+    for argument in args {
+        if !seen.insert(argument.name, true) {
             abort("argument names must be unique");
+        }
+        if argument.kind == parsing::parsers.positional {
+            positionalCount += 1;
         }
     }
 
-    let index = command._arguments.len;
-    command._arguments = argumentPool.realloc_slice(command._arguments, index + 1);
-    command._arguments[index] = argument;
+    let firstArgument = command._arguments.len;
+    command._arguments = argumentPool.realloc_slice(
+        command._arguments,
+        firstArgument + args.len,
+    );
+    let firstPositional = command._positionals.len;
+    command._positionals = indexPool.realloc_slice(
+        command._positionals,
+        firstPositional + positionalCount,
+    );
+    let firstOption = command._options.len;
+    command._options = indexPool.realloc_slice(
+        command._options,
+        firstOption + args.len - positionalCount,
+    );
 
-    if argument.kind == parsing::parsers.positional {
-        let positionalIndex = command._positionals.len;
-        command._positionals = indexPool.realloc_slice(
-            command._positionals,
-            positionalIndex + 1,
-        );
-        command._positionals[positionalIndex] = index;
-    } else {
-        let optionIndex = command._options.len;
-        command._options = indexPool.realloc_slice(
-            command._options,
-            optionIndex + 1,
-        );
-        command._options[optionIndex] = index;
-    }
-}
-
-fn addArguments(command: Command&, args: Argument[:]) {
-    for argument in args {
-        appendArgument(command, argument);
+    var positionalIndex = firstPositional;
+    var optionIndex = firstOption;
+    for i in 0..args.len {
+        let argument = args[i];
+        let index = firstArgument + i;
+        command._arguments[index] = argument;
+        if argument.kind == parsing::parsers.positional {
+            command._positionals[positionalIndex] = index;
+            positionalIndex += 1;
+        } else {
+            command._options[optionIndex] = index;
+            optionIndex += 1;
+        }
     }
 }

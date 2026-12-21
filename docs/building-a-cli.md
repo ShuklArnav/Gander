@@ -79,13 +79,15 @@ description.
 
 Handlers take `ExecContext&` and read command values by name with `getArg<T>`.
 Use `getArg<const u8[:]>`, `getArg<bool>`, or `getArg<i64>` for built-in values,
-and `getArg<T>` for a custom type. Use `isProvided` to distinguish explicit
-values from defaults. Root values are read with `getGlobal<T>` and
-`isGlobalProvided`. `getArg` and `getGlobal` return `T, bool`; the trailing
-`bool` is false when stored text cannot be converted. In a single-value context
-the first result is returned, so `let port = ctx.getArg<i64>("port")` still
-works. Accessors abort for unknown names. For a command without arguments,
-declare `arguments: Argument[:] = arguments([])`.
+and `getArg<T>` for a custom type. Use `getSource` to distinguish commandline
+values from defaults; it returns `gander::ArgumentSource.commandline`,
+`gander::ArgumentSource.default`, or `gander::ArgumentSource.unset`. A child command reads
+ancestor values through `ctx.parent` or `ctx.findRoot()`. `getArg` returns
+`T, bool`; the trailing `bool` is false when the name is unknown or unset, or
+when stored text cannot be converted. In a single-value context the first result
+is returned, so `let port = ctx.getArg<i64>("port")` still works. Unknown names
+do not abort. For a command without arguments, declare
+`arguments: Argument[:] = arguments([])`.
 
 Custom types are converted from recorded text by a
 `fn validation::parse(text: const u8[:], _: T) -> T, bool` overload when read
@@ -97,11 +99,11 @@ parser as a function value for the conversion form:
 through its text form, so define `fn validation::repr(value: T) -> u8[>..]`
 when the default must parse back predictably.
 
-## Root and global arguments
+## Root and ancestor arguments
 
 The third parameter to `CLI<T>` declares root arguments. They are parsed only
-before a subcommand is selected and are available to every callback as the
-global namespace:
+before a subcommand is selected. Each callback owns its own command's values;
+descendant callbacks reach the root's values through the context chain:
 
 ```goose
 let cli .= gander::CLI<CLI>(
@@ -115,9 +117,10 @@ let cli .= gander::CLI<CLI>(
 cli.run<CLI>(["my-tool", "--profile", "prod", "serve", "public"]);
 ```
 
-Inside `serve`, `ctx.getGlobal<const u8[:]>("profile")` returns `"prod"`.
-Placing `--profile` after `serve` is an unknown-option error, because only the
-child schema is active then.
+Inside `serve`, `ctx.parent.getArg<const u8[:]>("profile")` returns `"prod"`
+when `serve` is a direct child of the root. For deeper nesting, walk `parent`
+or call `ctx.findRoot()`. Placing `--profile` after `serve` is an
+unknown-option error, because only the child schema is active then.
 
 ## Nested commands
 
@@ -170,7 +173,8 @@ fn exec(ctx: ExecContext&) {
 }
 
 fn exec(_: CLI.serve, ctx: ExecContext&) {
-    if ctx.getGlobal<bool>("dry-run") {
+    let root = ctx.findRoot();
+    if root.getArg<bool>("dry-run") {
         print("dry run");
         gander::stop();
         return;
@@ -196,7 +200,7 @@ const arguments: Argument[:] = arguments([
 
 ```goose
 fn exec(_: CLI.run, ctx: ExecContext&) {
-    if ctx.isProvided("args") {
+    if ctx.getSource("args") == gander::ArgumentSource.commandline {
         for token in gander::sentinelTokens(ctx.getArg<const u8[:]>("args")) {
             print(token);
         }

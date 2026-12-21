@@ -78,8 +78,9 @@ parser that returns `failed` must not advance.
 ### `CLI<T>(name, desc?, rootArguments?)`
 
 Creates the root command and builds its enum-based command tree. Root arguments
-are global: they are parsed only while the root schema is active, before a child
-is selected. The default for `rootArguments` is `arguments([])`.
+are parsed only while the root schema is active, before a child is selected.
+Descendant commands read them through the parent context chain. The default for
+`rootArguments` is `arguments([])`.
 
 ```goose
 let cli .= gander::CLI<CLI>(
@@ -155,7 +156,7 @@ of the token list, no subcommand can be selected after the marker.
 - The marker must not be empty.
 - `--`, `-h`, and `--help` are handled by the core and cannot be sentinel
   markers.
-- `ctx.isProvided(name)` distinguishes an absent capture from an empty one.
+- `ctx.getSource(name)` distinguishes an absent capture from a commandline one.
 - `sentinelTokens(text)` decodes the captured value into `const u8[:][>..]`.
 
 ### `Argument`
@@ -181,42 +182,57 @@ The public constructor used by argument files for an argument with a default.
 
 ## Exec context
 
-`ExecContext&` is passed to the root callback and every command callback.
+`ExecContext&` is passed to the root callback and every command callback. Each
+context frame describes one command in the selected chain.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `root` | `CommandLink` | The root command. |
-| `command` | `CommandLink` | The deepest selected command, or `null`. |
-| `helpCommand` | `CommandLink` | Command that requested help, or `null`. |
-| `errorCommand` | `CommandLink` | Command that produced the error, or `null`. |
-| `local` | `ArgumentSet` | Current callback's command values. |
-| `global` | `ArgumentSet` | Root command values. |
+| `root` | `Command?` | The root command. |
+| `command` | `Command?` | This frame's command. |
+| `helpCommand` | `Command?` | Command that requested help, or `null`. |
+| `errorCommand` | `Command?` | Command that produced the error, or `null`. |
+| `parent` | `ExecContext?` | Parent command frame, or `null` at the root. |
+| `arguments` | `dictionary<ArgumentKey, const u8[:]>&` | Invocation argument text store. |
+| `sources` | `dictionary<ArgumentKey, ArgumentSource>&` | Invocation argument source store. |
 | `error` | `const u8[:]` | Singular parse or validation error, or `""`. |
 | `helpRequested` | `bool` | Whether help was requested. |
 
-The root callback receives the same set in `local` and `global`.
+The root callback's frame has `parent = null` and reads the root command's own
+arguments with `getArg`/`getSource`. A child command reads its own arguments the
+same way and reaches ancestor arguments through `ctx.parent` or
+`ctx.findRoot()`. A parent option placed after a subcommand is still not parsed.
+
+### Argument sources
+
+`ArgumentSource` is a closed enum:
+
+| Variant | Meaning |
+| --- | --- |
+| `commandline` | The value came from the command line. |
+| `default` | The argument was omitted and its declared default was used. |
+| `unset` | A required argument was not supplied, or the name is unknown. |
+
+Each context frame has source entries for every declared argument. Required
+arguments that were not supplied are omitted from the value store and report
+`unset`.
 
 ### Value access
 
 | Function | Meaning |
 | --- | --- |
-| `ctx.getArg<T>(name)` | Read a command value, converting with `validation::parse`; returns `T, bool`. |
-| `ctx.getArg<T>(name, parser)` | Read a command value with an explicit conversion function; returns `T, bool`. |
-| `ctx.isProvided(name)` | Whether the command value was explicitly present. |
-| `ctx.getGlobal<T>(name)` | Read a root value; returns `T, bool`. |
-| `ctx.getGlobal<T>(name, parser)` | Read a root value with an explicit conversion function; returns `T, bool`. |
-| `ctx.isGlobalProvided(name)` | Whether the root value was explicitly present. |
+| `ctx.getArg<T>(name)` | Read a value for this frame, converting with `validation::parse`; returns `T, bool`. |
+| `ctx.getArg<T>(name, parser)` | Read a value for this frame with an explicit conversion function; returns `T, bool`. |
+| `ctx.getSource(name)` | Read where this frame's argument value came from; returns `ArgumentSource`. |
+| `ctx.findRoot()` | Walk parent frames to the root context; returns `ExecContext&`. |
 
 The built-in value types are `const u8[:]`, `bool` (`true` or `false`), and
-`i64`. Any other `T` is a custom type. The trailing `bool` from `getArg` and
-`getGlobal` is false when the recorded text cannot be converted to `T`; in a
-single-value context the first result is returned. A custom default is stored
-through its text form with `validation::repr`, so define
+`i64`. Any other `T` is a custom type. The trailing `bool` from `getArg` is false
+when the name is unknown or unset, or when the recorded text cannot be converted
+to `T`; in a single-value context the first result is returned. A custom default
+is stored through its text form with `validation::repr`, so define
 `fn validation::repr(value: T) -> u8[>..]` when the default should parse back
-predictably. Accessors abort for unknown names.
-
-`ArgumentSet` and the generic `getArg`/`isProvided` overloads are public, so a
-user can read a set directly when building a custom context.
+predictably. Unknown names do not abort: `getArg` returns `default<T>(), false`
+and `getSource` returns `gander::ArgumentSource.unset`.
 
 ### Validation hooks
 

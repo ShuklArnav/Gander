@@ -6,35 +6,27 @@ namespace gander;
 /* Argument resolution */
 /***********************/
 
-fn makeArgumentSet(command: Command&, session: ParseSession&) -> ArgumentSet {
-    var parsedValues = dictionary<const u8[:], ParsedValue> {};
+fn fillArgumentEntries(state: ExecState&, session: ParseSession&) {
+    for link in session.selected {
+        assert(link);
+        for i in 0..link._arguments.len {
+            let argument = link._arguments[i];
+            if argument.required { continue; }
+            let key = ArgumentKey { command: link._id, index: i };
+            state.arguments.insert(key, argument.defaultText);
+            state.sources.insert(key, ArgumentSource.default);
+        }
+    }
+
     for parsed in session.values {
-        if sameCommand(parsed.command, command) {
-            parsedValues.insert(parsed.name, parsed);
-        }
+        let command = parsed.command;
+        guard command else { continue; }
+        let index = findArgumentIndex(command, parsed.name);
+        if index < 0 { continue; }
+        let key = ArgumentKey { command: command._id, index: index };
+        state.arguments.insert(key, parsed.text);
+        state.sources.insert(key, ArgumentSource.commandline);
     }
-
-    var set = ArgumentSet { .. };
-    for argument in command._arguments {
-        let parsed = get(parsedValues, argument.name);
-        if parsed {
-            set.values.insert(
-                argument.name,
-                ArgumentEntry { text: parsed.text, provided: true },
-            );
-        } else {
-            set.values.insert(
-                argument.name,
-                ArgumentEntry { text: argument.defaultText, provided: false },
-            );
-        }
-    }
-    set
-}
-
-fn deepestSelected(session: ParseSession&) -> Command? {
-    if session.selected.len <= 1 { return null; }
-    session.selected[session.selected.len - 1]
 }
 
 /***********************/
@@ -42,21 +34,23 @@ fn deepestSelected(session: ParseSession&) -> Command? {
 /***********************/
 
 recursive fn dispatchChild<T>(
-    _:         T&,
-    root:      Command&,
-    session:   ParseSession&,
-    index:     i64,
-    globalSet: ArgumentSet&,
+    _:       T&,
+    state:   ExecState&,
+    root:    Command&,
+    session: ParseSession&,
+    index:   i64,
+    parent:  ExecContext?,
 ) {
-    dispatch<T>(root, session, index, globalSet);
+    dispatch<T>(state, root, session, index, parent);
 }
 
 // Dispatch the commands recorded by the parser, in root-to-leaf order.
 recursive fn dispatch<T>(
-    root:      Command&,
-    session:   ParseSession&,
-    index:     i64,
-    globalSet: ArgumentSet&,
+    state:   ExecState&,
+    root:    Command&,
+    session: ParseSession&,
+    index:   i64,
+    parent:  ExecContext?,
 ) {
     guard index < session.selected.len else {
         return;
@@ -68,25 +62,26 @@ recursive fn dispatch<T>(
     const for <NAME, VARIANT> in variants<T> {
         if command.name == NAME {
             let variant = VARIANT { .. };
-            let local = makeArgumentSet(command, session);
-            let rootLink: Command? = root;
-            let ctx = ExecContext {
+            let rootLink:    Command? = root;
+            let commandLink: Command? = command;
+            let ctx .= state.frames.push(ExecContext {
                 root:          rootLink,
-                command:       deepestSelected(session),
+                command:       commandLink,
                 helpCommand:   session.helpCommand,
                 errorCommand:  session.errorCommand,
-                local:         copy(local),
-                global:        copy(globalSet),
+                parent:        parent,
+                arguments:     state.arguments,
+                sources:       state.sources,
                 error:         session.errorText,
                 helpRequested: session.helpRequested,
-            };
+            });
             exec(variant, ctx);
 
             if shouldStop() { return; }
 
             const for <PROP, ACCESSOR> in fields<VARIANT> {
                 const if PROP == "commands" {
-                    dispatchChild(variant.ACCESSOR, root, session, index + 1, globalSet);
+                    dispatchChild(variant.ACCESSOR, state, root, session, index + 1, ctx);
                 }
             }
 
@@ -146,18 +141,21 @@ fn runParsed<T>(root: Command&, source) {
     }
     rememberParseError(session.errorText);
 
+    var state = ExecState { .. };
+    fillArgumentEntries(state, session);
+
     let rootLink: Command? = root;
-    let globalSet = makeArgumentSet(root, session);
-    let rootContext = ExecContext {
+    let rootContext .= state.frames.push(ExecContext {
         root:          rootLink,
-        command:       deepestSelected(session),
+        command:       rootLink,
         helpCommand:   session.helpCommand,
         errorCommand:  session.errorCommand,
-        local:         copy(globalSet),
-        global:        copy(globalSet),
+        parent:        null,
+        arguments:     state.arguments,
+        sources:       state.sources,
         error:         session.errorText,
         helpRequested: session.helpRequested,
-    };
+    });
 
     // The root callback runs after parsing on every invocation, including
     // parse failures and help requests.
@@ -165,7 +163,7 @@ fn runParsed<T>(root: Command&, source) {
 
     if shouldStop() { return; }
     if session.selected.len > 1 {
-        dispatch<T>(root, session, 1, globalSet);
+        dispatch<T>(state, root, session, 1, rootContext);
     }
 }
 

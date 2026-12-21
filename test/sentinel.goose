@@ -52,7 +52,7 @@ fn exec(_: CLI.run, ctx: ExecContext&) {
         "run: program=",
         ctx.getArg<const u8[:]>("program"),
         " provided=",
-        ctx.isProvided("args"),
+        ctx.getSource("args") == gander::ArgumentSource.commandline,
         " count=",
         ctx.getArg<i64>("args", countTokens),
     );

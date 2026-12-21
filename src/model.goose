@@ -29,6 +29,7 @@ struct Command {
     name:         const u8[:],
     shortdesc:    const u8[:],
     desc:         const u8[:],
+    _id:          i64,
     _commands:    CommandLink[:],
     _arguments:   Argument[:],
     _positionals: i64[:],

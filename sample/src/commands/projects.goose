@@ -50,13 +50,13 @@ fn exec(_: ProjectCommands.create, ctx: ExecContext&) {
         " owner=",
         ctx.getArg<const u8[:]>("owner"),
         " ownerProvided=",
-        ctx.isProvided("owner"),
+        ctx.getSource("owner") == gander::ArgumentSource.commandline,
         " template=",
         ctx.getArg<const u8[:]>("template"),
         " private=",
         ctx.getArg<bool>("private"),
         " positionalProvided=",
-        ctx.isProvided("name"),
+        ctx.getSource("name") == gander::ArgumentSource.commandline,
     )
 }
 

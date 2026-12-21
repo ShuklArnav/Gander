@@ -80,11 +80,12 @@ This boundary matters because syntax and semantics change independently:
 - `validation::validate` mirrors `validation::parse` for validation-only checks
   and never decides token ownership either.
 
-The command-aware core makes global arguments work naturally: the root schema is
+The command-aware core makes root arguments work naturally: the root schema is
 active until a child is selected, so `--config prod serve` parses `--config` as a
-global option while `serve --config prod` reports an unknown option for the
-child. Parsers remain reusable because a custom parser only needs to understand
-one argument's token syntax; the core owns command selection and ordering.
+root option while `serve --config prod` reports an unknown option for the child.
+Descendant callbacks reach root values through the parent context chain. Parsers
+remain reusable because a custom parser only needs to understand one argument's
+token syntax; the core owns command selection and ordering.
 
 ## Everything is public
 

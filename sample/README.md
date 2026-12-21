@@ -28,11 +28,10 @@ groups in different files and directories.
 - A user-defined `parsing::parsers` registry with Gander's default variants.
 - A root `fn exec(ctx: ExecContext&)` callback that always runs, plus typed
   command callbacks.
-- A global root `flag` read through `getGlobal`.
+- A root `flag` read through the parent context chain.
 - Flag and value options, including both `--name value` and `--name=value`.
 - Required positional arguments with names and help descriptions.
-- Callback accessors: generic `getArg<T>`, `isProvided`, `getGlobal<T>`, and
-  `isGlobalProvided`.
+- Callback accessors: generic `getArg<T>`, `getSource`, and `findRoot`.
 - Explicit argument lists for repeatable invocations.
 - Explicit `defaultHandleErrors` and `defaultHandleHelp` calls; command
   callbacks are skipped when a handler stops dispatch, but the root callback

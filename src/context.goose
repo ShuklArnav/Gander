@@ -50,28 +50,44 @@ struct ParserContext {
 /* Exec values */
 /***************/
 
-struct ArgumentEntry {
-    text:     const u8[:],
-    provided: bool,
+// Where a resolved argument value came from.
+enum ArgumentSource {
+    unset,
+    commandline,
+    default,
 }
 
-// Name-keyed values for one namespace. A command and the global namespace each
-// have their own `ArgumentSet`; the public accessors are `getArg` and
-// `isProvided`.
-struct ArgumentSet {
-    values: dictionary<const u8[:], ArgumentEntry> = dictionary<const u8[:], ArgumentEntry> {},
+// Key for one declared argument within a command. Command ids are unique for
+// the lifetime of a CLI; argument indices follow declaration order.
+struct ArgumentKey {
+    command: i64,
+    index:   i64,
 }
 
-// The context passed to the root callback and to command callbacks. `local`
-// holds the current callback's command values; `global` always holds the root
-// command's values.
-root struct ExecContext {
+fn hash(key: ArgumentKey) -> u64 {
+    hash_combine(::hash(key.command), ::hash(key.index))
+}
+
+// Invocation-owned storage for every selected command's arguments and
+// sources. Context frames hold fixed-size views into this state so the
+// recursive dispatcher can keep parent references alive without copying maps.
+root struct ExecState {
+    frames:    ExecContext[>..]                        = [],
+    arguments: dictionary<ArgumentKey, const u8[:]>    = dictionary<ArgumentKey, const u8[:]> {},
+    sources:   dictionary<ArgumentKey, ArgumentSource> = dictionary<ArgumentKey, ArgumentSource> {},
+}
+
+// The context passed to the root callback and to command callbacks. Each frame
+// describes one command in the selected chain; `parent` walks toward the root,
+// and `findRoot` reaches the root frame.
+struct ExecContext {
     root:          Command?,
-    command:       Command?    = null,
-    helpCommand:   Command?    = null,
-    errorCommand:  Command?    = null,
-    local:         ArgumentSet = ArgumentSet { .. },
-    global:        ArgumentSet = ArgumentSet { .. },
+    command:       Command?     = null,
+    helpCommand:   Command?     = null,
+    errorCommand:  Command?     = null,
+    parent:        ExecContext? = null,
+    arguments:     dictionary<ArgumentKey, const u8[:]>&,
+    sources:       dictionary<ArgumentKey, ArgumentSource>&,
     error:         const u8[:] = "",
     helpRequested: bool        = false,
 }
@@ -124,65 +140,47 @@ fn requestHelp(ctx: ParserContext&) {
 /* Value accessors */
 /*******************/
 
-fn text(set: ArgumentSet&, name: const u8[:]) -> const u8[:] {
-    let value = get(set.values, name);
-    if !value { abort("unknown argument name"); }
-    assert(value);
-    value.text
-}
-
-// Return a parsed argument by name. A `validation::parse` overload for `T`
-// does the conversion and reports whether the text is valid.
-fn getArg<T>(set: ArgumentSet&, name: const u8[:]) -> T, bool {
-    return getArg<T>(set, name, validation::parse)
-}
-
-// Return a parsed argument by name, converting a custom value with `parser`.
-fn getArg<T, F>(
-    set:  ArgumentSet&,
-    name: const u8[:],
-) -> T, bool {
-    return F(set.text(name), default<T>())
-}
-
-// Whether the argument was explicitly present in the input.
-fn isProvided(set: ArgumentSet&, name: const u8[:]) -> bool {
-    let value = get(set.values, name);
-    if !value { abort("unknown argument name"); }
-    assert(value);
-    value.provided
-}
-
-// Read a value from the current command's namespace.
+// Return a parsed argument by name from this command frame. A
+// `validation::parse` overload for `T` does the conversion and reports whether
+// the text is valid. Unknown names and invalid conversions both return false.
 fn getArg<T>(ctx: ExecContext&, name: const u8[:]) -> T, bool {
-    return getArg<T>(ctx.local, name)
+    return getArg<T>(ctx, name, validation::parse)
 }
 
+// Return a parsed argument by name, converting a custom value with `F`.
 fn getArg<T, F>(
     ctx:  ExecContext&,
     name: const u8[:],
 ) -> T, bool {
-    return getArg<T>(ctx.local, name, F)
+    let command = ctx.command;
+    guard command else { return default<T>(), false; }
+    let index = findArgumentIndex(command, name);
+    if index < 0 { return default<T>(), false; }
+    let value = get(ctx.arguments, ArgumentKey { command._id, index });
+    guard value else { return default<T>(), false; }
+    return F(value, default<T>())
 }
 
-fn isProvided(ctx: ExecContext&, name: const u8[:]) -> bool {
-    isProvided(ctx.local, name)
+// Report where the argument value for this command frame came from. An
+// unknown name reports `unset`.
+fn getSource(ctx: ExecContext&, name: const u8[:]) -> ArgumentSource {
+    let command = ctx.command;
+    guard command else { return ArgumentSource.unset; }
+    let index = findArgumentIndex(command, name);
+    if index < 0 { return ArgumentSource.unset; }
+    let source = get(ctx.sources, ArgumentKey { command._id, index });
+    guard source else { return ArgumentSource.unset; }
+    return source;
 }
 
-// Read a value from the root/global namespace.
-fn getGlobal<T>(ctx: ExecContext&, name: const u8[:]) -> T, bool {
-    return getArg<T>(ctx.global, name)
-}
-
-fn getGlobal<T, F>(
-    ctx:  ExecContext&,
-    name: const u8[:],
-) -> T, bool {
-    return getArg<T>(ctx.global, name, F)
-}
-
-fn isGlobalProvided(ctx: ExecContext&, name: const u8[:]) -> bool {
-    isProvided(ctx.global, name)
+// Walk parent frames to the root context.
+fn findRoot(ctx: ExecContext&) -> ExecContext& {
+    var current .= ctx;
+    loop {
+        let parent = current.parent;
+        if !parent { return current; }
+        current .= parent;
+    }
 }
 
 /**********************/

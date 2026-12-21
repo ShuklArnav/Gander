@@ -87,7 +87,12 @@ fn exec(_: CLI.point, ctx: ExecContext&) {
 
 fn exec(_: CLI.level, ctx: ExecContext&) {
     let level = ctx.getArg<Level>("level", customParsers::parseLevel);
-    print("level: ", level.value, " provided=", ctx.isProvided("level"));
+    print(
+        "level: ",
+        level.value,
+        " provided=",
+        ctx.getSource("level") == gander::ArgumentSource.commandline,
+    );
 }
 
 fn main() {

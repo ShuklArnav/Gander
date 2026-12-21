@@ -36,7 +36,8 @@ Gander is an extremely thin wrapper with out-of-the-box-like defaults.
   arguments.
 - Add short descriptions, long descriptions, and nested help output.
 - Dispatch through typed `exec` overloads that receive an `ExecContext&`.
-- Read command values with `getArg<T>` and global values with `getGlobal<T>`.
+- Read command values with `getArg<T>` and their origin with `getSource`; reach
+  root values through the parent context chain.
 - Declare required or defaulted text, integer, and boolean arguments.
 - Convert custom argument types with a `validation::parse` overload or an
   explicit conversion function.
@@ -160,10 +161,10 @@ Gander treats parsing and conversion as separate stages:
   converts recorded text into the declared type and returns a trailing `bool`
   that reports whether the text was valid; it is not the parser stage.
 
-Global arguments are declared on the root command through
+Root arguments are declared on the root command through
 `CLI<T>(name, desc, rootArguments)`. They are parsed only while the root schema
-is active, before a subcommand is selected. Child callbacks read them with
-`getGlobal<T>`.
+is active, before a subcommand is selected. Child callbacks reach them through
+`ctx.parent` or `ctx.findRoot()`.
 
 `run<T>(command)` uses the process arguments; `run<T>(command, args)` accepts
 an explicit argument list. `parse(command, args)` runs the same parser and
@@ -174,7 +175,7 @@ standalone parse error.
 
 After parsing and validation, Gander calls the root `fn exec(ctx: ExecContext&)`
 overload on every invocation, including parse failures and help requests. The
-root context contains the global values, the selected command, a singular
+root context contains the root values, the selected command, a singular
 `error`, and help state.
 
 The root callback decides how to react. Gander never prints a parse error, stops
@@ -256,14 +257,16 @@ three-argument form so it is not read as a description:
 boolean flag that defaults to `false`. `sentinel(name, marker, desc?)` captures
 its marker and every token after it.
 
-Read command values with `ctx.getArg<T>(name)` and check explicit presence with
-`ctx.isProvided(name)`. Read root values with `ctx.getGlobal<T>(name)` and
-`ctx.isGlobalProvided(name)`. `getArg` and `getGlobal` return `T, bool`; the
-trailing `bool` is false when the recorded text cannot be converted to `T`. In
-a single-value context the first result is returned, so
-`let port = ctx.getArg<i64>("port")` still works. Accessors abort for unknown
-names. Value options and positionals without defaults are required. Use
-`arguments([])` for commands with no arguments.
+Read command values with `ctx.getArg<T>(name)` and their origin with
+`ctx.getSource(name)`, which returns `gander::ArgumentSource.commandline`,
+`gander::ArgumentSource.default`, or `gander::ArgumentSource.unset`. Each callback reads its own
+command's values; descendant callbacks reach root and ancestor values through
+`ctx.parent` or `ctx.findRoot()`. `getArg` returns `T, bool`; the trailing `bool`
+is false when the name is unknown or unset, or when the recorded text cannot be
+converted to `T`. In a single-value context the first result is returned, so
+`let port = ctx.getArg<i64>("port")` still works. Unknown names do not abort.
+Value options and positionals without defaults are required. Use `arguments([])`
+for commands with no arguments.
 
 ### Custom argument types
 
@@ -301,8 +304,8 @@ fn exec(_: CLI.connect, ctx: ExecContext&) {
 }
 ```
 
-The trailing `bool` from `validation::parse` reports validity; `getArg` and
-`getGlobal` forward it, so custom types report conversion failures non-abortingly.
+The trailing `bool` from `validation::parse` reports validity; `getArg` forwards
+it, so custom types report conversion failures non-abortingly.
 A custom `validation::validate(text, _: T) -> bool` overload mirrors
 `validation::parse` for explicit validity checks, while built-in text is checked
 before callbacks by the core. A conversion function can have any name when it is
@@ -363,8 +366,8 @@ src/
         sentinel.goose   Trailing capture declaration and parser
 test/
     test.goose       Command construction and dispatch example
-    parse.goose      Parser, global option, and validation example
-    global.goose     Global positional and option example
+    parse.goose      Parser, root option, and validation example
+    global.goose     Root positional and option example
     custom.goose     Custom argument type and conversion example
     registry.goose   Custom parser variant example
     lifecycle.goose  Stop, error, and help lifecycle example

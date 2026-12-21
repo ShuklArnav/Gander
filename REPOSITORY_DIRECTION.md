@@ -18,7 +18,7 @@ machinery as composable, public Goose code.
 | User-defined `parsing::parsers` registry | Implemented |
 | Flat `parsing::parser` dispatch | Implemented |
 | `ParserContext` and `ParseSession` | Implemented |
-| `ExecContext` and separate local/global namespaces | Implemented |
+| `ExecContext` parent chain and argument sources | Implemented |
 | Single-pass command-aware token loop | Implemented |
 | Required checks, defaults, and text conversion | Implemented |
 | Root `exec` after parsing; explicit stop/exit | Implemented |
@@ -57,10 +57,11 @@ machinery as composable, public Goose code.
    requests. It does not expose `exec` values.
 
 5. **The context API replaces `ArgumentValue`/`ArgumentValues`.**
-   `getArg<T>` and `isProvided` are context accessors. `ArgumentValue` no longer
-   exists. Text values live in an `ArgumentSet`; provided state is tracked per
-   name in that set. `getArg<T>` returns `T, bool` so conversion failures report
-   validity without aborting.
+   `getArg<T>` and `getSource` are context accessors. `ArgumentValue` no longer
+   exists. Text values and their origins live in invocation-wide dictionaries
+   keyed by command and declaration index; each context frame exposes only its
+   own command's entries. `getArg<T>` returns `T, bool` so unknown names and
+   conversion failures report validity without aborting.
 
 6. **Variant matching uses `match` with `const for`.**
    The parser core matches `Argument.kind` against `parsing::parsers` variants
@@ -91,14 +92,14 @@ machinery as composable, public Goose code.
    `argv` into segments by command-name matching first. A strict argument-order
    policy can be added as a mode, not as the default algorithm.
 
-10. **Global arguments are root-only and appear before a subcommand.**
-    Global and command arguments live in different namespaces. Children read
-    global arguments through `getGlobal`/`isGlobalProvided`. Gander does not
-    restrict whether a child treats them as read-only.
+10. **Root arguments are root-only and appear before a subcommand.**
+    Each command owns its arguments. A child reads root or ancestor arguments
+    explicitly through the `ctx.parent` chain or `ctx.findRoot()`. Gander does
+    not restrict whether a child treats them as read-only.
 
 11. **Root `exec` runs after parsing on every invocation.**
-    It receives an `ExecContext` containing global arguments, the selected
-    command, a singular `error`, and help state.
+    It receives an `ExecContext` whose frame contains the root arguments, the
+    selected command, a singular `error`, and help state, with `parent = null`.
 
 12. **Error and help handling are explicit defaults.**
     The root callback is responsible for calling `defaultHandleErrors` or

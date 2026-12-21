@@ -90,19 +90,18 @@ fn requestHelp(session: ParseSession&, command: Command&) {
 /*********************/
 
 fn findChild(command: Command&, name: const u8[:]) -> Command? {
-    for child in command._commands {
-        assert(child);
-        if child.name == name { return child; }
-    }
-    null
+    let index = command._commands.find_index() {
+        assert(it);
+        it.name == name
+    };
+    if index < 0 { return null; }
+    command._commands[index]
 }
 
 fn canSelectChild(command: Command&, positionalIndex: i64) -> bool {
-    for index in positionalIndex..command._positionals.len {
-        let argument = command._arguments[command._positionals[index]];
-        if argument.required { return false; }
+    all(command._positionals[positionalIndex..]) {
+        !command._arguments[it].required
     }
-    true
 }
 
 fn findArgumentIndex(command: Command&, name: const u8[:]) -> i64 {
@@ -118,8 +117,7 @@ fn parseTokens(root: Command&, session: ParseSession&) -> bool {
 
     var command .= root;
     var positionalIndex: i64 = 0;
-    var i:               i64 = 0;
-    if session.tokens.len > 0 { i = 1; }
+    var i:               i64 = 1;
 
     while i < session.tokens.len {
         let current = session.tokens[i];
@@ -201,17 +199,19 @@ fn parseTokens(root: Command&, session: ParseSession&) -> bool {
 /*********************/
 
 fn validateCommand(command: Command&, session: ParseSession&) -> bool {
-    var parsedNames = dictionary<const u8[:], bool> {};
+    var parsedArguments = dictionary<i64, bool> {};
     for parsed in session.values {
         if !sameCommand(parsed.command, command) { continue; }
-        if findArgumentIndex(command, parsed.name) < 0 {
+        let index = findArgumentIndex(command, parsed.name);
+        if index < 0 {
             return fail(session, command, "Unknown argument: ", parsed.name);
         }
-        parsedNames.insert(parsed.name, true);
+        parsedArguments.insert(index, true);
     }
 
-    for argument in command._arguments {
-        if !argument.required || parsedNames.contains(argument.name) {
+    for i in 0..command._arguments.len {
+        let argument = command._arguments[i];
+        if !argument.required || parsedArguments.contains(i) {
             continue;
         }
         if argument.kind == parsing::parsers.positional {

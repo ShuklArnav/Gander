@@ -29,11 +29,11 @@ positional arguments left. That preserves the rule that a matching child name
 wins over an optional positional but not over a required one.
 
 After a child is selected, only the child's schema parses later tokens. Root
-arguments are no longer parsed, so a global option placed after a subcommand is
-reported as unknown to the child. Root values remain readable through
-`ctx.getGlobal<T>`.
+arguments are no longer parsed, so a root option placed after a subcommand is
+reported as unknown to the child. Root values remain readable through the
+parent context chain (`ctx.parent` or `ctx.findRoot()`).
 
-## Global arguments
+## Root and ancestor arguments
 
 Declare root arguments through `CLI<T>`:
 
@@ -41,7 +41,7 @@ Declare root arguments through `CLI<T>`:
 let cli .= gander::CLI<CLI>(
     "tool",
     "Example CLI",
-    arguments([option<const u8[:]>("profile", "dev", "Global profile")]),
+    arguments([option<const u8[:]>("profile", "dev", "Root profile")]),
 );
 ```
 
@@ -50,7 +50,9 @@ cli.run<CLI>(["tool", "--profile", "prod", "serve", "input.txt"]);
 ```
 
 `--profile` is parsed while the root schema is active. Inside `serve`,
-`ctx.getGlobal<const u8[:]>("profile")` returns `"prod"`.
+`ctx.parent.getArg<const u8[:]>("profile")` returns `"prod"` when `serve` is a
+direct child of the root. Deeper commands walk `parent` or call
+`ctx.findRoot()`.
 
 Root positionals work the same way. A required root positional must be filled
 before a child can be selected; an optional root positional yields to a matching
@@ -85,7 +87,7 @@ Inside the `run` callback:
 
 ```goose
 fn exec(_: CLI.run, ctx: ExecContext&) {
-    if ctx.isProvided("args") {
+    if ctx.getSource("args") == gander::ArgumentSource.commandline {
         for token in gander::sentinelTokens(ctx.getArg<const u8[:]>("args")) {
             print(token);
         }
@@ -95,8 +97,9 @@ fn exec(_: CLI.run, ctx: ExecContext&) {
 
 The sentinel parser consumes the marker and every remaining token. Because no
 tokens remain, no child command can be selected after the marker. The capture is
-optional; an absent marker produces an empty default and `isProvided` is false.
-The marker cannot be `--`, `-h`, or `--help`, which the core handles itself.
+optional; an absent marker produces an empty default and `getSource` reports
+`gander::ArgumentSource.default`. The marker cannot be `--`, `-h`, or `--help`, which the
+core handles itself.
 
 ## Argument forms
 
@@ -138,14 +141,15 @@ Use `option<T>(name, desc?)` for a required value option and the
 default uses the three-argument form so it is not read as a description.
 
 The built-in value types are `const u8[:]`, `bool`, and `i64`. Boolean options
-accept `true` or `false`. `ctx.isProvided(name)` reports explicit presence,
-including when a value has a default. All accessors abort for an unknown name.
-`getArg` and `getGlobal` return `T, bool`, where the trailing `bool` is false
-when stored text cannot be converted; in a single-value context the first result
-is returned. Built-in text is checked before callbacks by
-`validation::validate`; custom types report validity through
-`validation::parse`. A value option or positional without a default is required.
-Commands with no arguments use `arguments([])`.
+accept `true` or `false`. `ctx.getSource(name)` reports whether a value came from
+the command line or a default, including when a value has a default. Unknown
+names do not abort: `getArg` returns `default<T>(), false` and `getSource`
+returns `gander::ArgumentSource.unset`. `getArg` returns `T, bool`, where the trailing
+`bool` is false when the name is unknown or unset, or when stored text cannot be
+converted; in a single-value context the first result is returned. Built-in text
+is checked before callbacks by `validation::validate`; custom types report
+validity through `validation::parse`. A value option or positional without a
+default is required. Commands with no arguments use `arguments([])`.
 
 ## Custom argument types
 
@@ -193,11 +197,10 @@ predictably.
 
 Unknown options, flags with values, missing required values, invalid built-in
 typed values, and extra positionals produce one singular error. Conversion
-failures for custom types are reported by the trailing `bool` of
-`getArg`/`getGlobal`. Gander does not print errors automatically. The root
-callback runs after parsing with the error in `ctx.error`; call
-`gander::defaultHandleErrors(ctx)` to print it and stop command callbacks, or
-handle it yourself.
+failures for custom types are reported by the trailing `bool` of `getArg`.
+Gander does not print errors automatically. The root callback runs after parsing
+with the error in `ctx.error`; call `gander::defaultHandleErrors(ctx)` to print
+it and stop command callbacks, or handle it yourself.
 
 After a successful parse and validation, Gander calls each selected command in
 root-to-leaf order. The root callback runs first on every invocation, including

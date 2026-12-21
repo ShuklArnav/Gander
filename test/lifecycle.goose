@@ -20,7 +20,7 @@ fn exec(ctx: ExecContext&) {
     gander::defaultHandleErrors(ctx);
     gander::defaultHandleHelp(ctx);
     print("root");
-    if ctx.getGlobal<bool>("stop") {
+    if ctx.getArg<bool>("stop") {
         gander::stop();
     }
 }

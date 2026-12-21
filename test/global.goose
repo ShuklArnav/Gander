@@ -21,20 +21,22 @@ fn exec(ctx: ExecContext&) {
     gander::defaultHandleHelp(ctx);
     print(
         "root workspace=",
-        ctx.getGlobal<const u8[:]>("workspace"),
+        ctx.getArg<const u8[:]>("workspace"),
         " workspaceProvided=",
-        ctx.isGlobalProvided("workspace"),
+        ctx.getSource("workspace") == gander::ArgumentSource.commandline,
         " verbose=",
-        ctx.getGlobal<bool>("verbose"),
+        ctx.getArg<bool>("verbose"),
     )
 }
 
 fn exec(_: CLI.serve, ctx: ExecContext&) {
+    let parent = ctx.parent;
+    assert(parent);
     print(
         "serve input=",
         ctx.getArg<const u8[:]>("input"),
         " workspace=",
-        ctx.getGlobal<const u8[:]>("workspace"),
+        parent.getArg<const u8[:]>("workspace"),
     )
 }
 

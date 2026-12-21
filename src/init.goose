@@ -24,7 +24,7 @@ import .run;
 /*************/
 
 type Argument = gander::Argument;
-type ArgumentSet = gander::ArgumentSet;
+type ArgumentSource = gander::ArgumentSource;
 type ExecContext = gander::ExecContext;
 type ParserContext = gander::ParserContext;
 type ParserResult = gander::ParserResult;
