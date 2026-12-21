@@ -84,8 +84,9 @@ fn parsing::parser(
 
 The core owns flat dispatch over `parsing::parsers`; parsers do not call one
 another. `recordCommand`, `recordOption`, `recordFlag`, `recordPositional`, and
-`setParseError` from v1 are replaced by `ctx.record`, `ctx.recordComposed`,
-`ctx.fail`, and `ctx.requestHelp`.
+`setParseError` from v1 are replaced by `ctx.record`, `ctx.fail`, and
+`ctx.requestHelp`. A parser that builds new text appends it to
+`ctx.session.text` before recording the slice.
 
 ## Replace `ArgumentValues` with `ExecContext`
 

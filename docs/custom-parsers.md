@@ -113,11 +113,15 @@ ctx.remaining()           // tokens from the current index
 ctx.advance()             // consume one token
 ctx.advance(2)            // consume two tokens
 ctx.record(name, text)    // record a value for the current command
-ctx.recordComposed(name, text) // stable storage for parser-built text
 ctx.fail(message)         // record an error
 ctx.fail(message, detail) // record an error with a detail
 ctx.requestHelp()         // request help for the current command
 ```
+
+A parser that builds new text should append its bytes to `ctx.session.text`
+and record the resulting slice. The session text is grow-only, so views into it
+stay valid after the parser returns; the `sentinel` file uses this for captured
+token lists.
 
 `ctx.session` exposes the underlying token list, selected commands, and recorded
 values for advanced parsers. `ctx.command` is the current command. Named
@@ -148,11 +152,12 @@ fn windowsOption(name: const u8[:], desc: const u8[:] = "") -> Argument {
 }
 ```
 
-Text metadata belongs on `Argument.meta` instead of a variant payload. Goose
-tracks slice lifetimes through the enum value, and a text payload cannot be
-safely copied into pooled declaration storage. `Argument.meta` is the public,
-persisted field for that metadata. The default `sentinel` uses it to store its
-marker.
+`Argument` has no separate metadata field. Fixed-size metadata can live on a
+variant payload as above. Text metadata must travel through a persisted text
+field; the default `sentinel` encodes its marker at the start of the argument's
+opaque default value with a tag and length prefix. `sentinelTokens` recognizes
+that marker-only default and decodes it as an empty token list, while captured
+values decode their length-prefixed tokens.
 
 ## Default examples
 
@@ -163,10 +168,11 @@ Gander's own argument files use exactly this API:
 - `src/parsers/positional.goose` — `positional`
 - `src/parsers/sentinel.goose` — `sentinel`
 
-The sentinel is a good advanced example. It records parser-built text with
-`recordComposed`, advances past the marker and the entire rest of the token
-list, and therefore prevents later command selection without any core-specific
-branch.
+The sentinel is a good advanced example. It reads its marker from the opaque
+default text, appends a tagged, length-prefixed encoding of the remaining tokens
+to `ctx.session.text`, records that slice, and advances past the marker and the
+entire rest of the token list. Because no tokens remain, no later command can be
+selected without any core-specific branch.
 
 ## Testing an extension
 

@@ -117,11 +117,6 @@ fn record(ctx: ParserContext&, name: const u8[:], value: const u8[:]) {
     ctx.session.values.push(ParsedValue { command: link, name: name, text: value });
 }
 
-// Every token from the current index to the end.
-fn remaining(ctx: ParserContext&) -> const u8[:][:] {
-    ctx.session.tokens[ctx.index..]
-}
-
 fn fail(ctx: ParserContext&, message: const u8[:]) {
     setParseError(ctx.session, ctx.command, message);
 }

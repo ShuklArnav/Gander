@@ -208,5 +208,7 @@ fn exec(_: CLI.run, ctx: ExecContext&) {
 }
 ```
 
-The capture is optional. No subcommand can be selected after the marker because
-every remaining token is consumed by the sentinel.
+The capture is optional; an absent marker reports
+`gander::ArgumentSource.default` and `sentinelTokens` decodes it to an empty
+token list. No subcommand can be selected after the marker because every
+remaining token is consumed by the sentinel.

@@ -14,6 +14,7 @@ import .parser;
 import .parsers.flag;
 import .parsers.option;
 import .parsers.positional;
+import .parsers.sentinel;
 import .defaults;
 import .commands;
 import .help;

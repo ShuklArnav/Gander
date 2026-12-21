@@ -36,8 +36,8 @@ enum RunCommands {
 
 var childSelected = false;
 
-fn countTokens(text: const u8[:], _: i64) -> i64 {
-    gander::sentinelTokens(text).len
+fn countTokens(text: const u8[:], _: i64) -> i64, bool {
+    return gander::sentinelTokens(text).len, true;
 }
 
 fn exec(ctx: ExecContext&) {

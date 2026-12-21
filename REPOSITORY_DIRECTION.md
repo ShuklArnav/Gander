@@ -74,9 +74,11 @@ machinery as composable, public Goose code.
    and documentation telling the user to add `flag` to `parsing::parsers`.
    Several argument files live in one directory.
 
-   Text metadata for a parser variant, such as a sentinel marker, is stored on
-   `Argument.meta` rather than in the enum payload. Goose cannot safely copy a
-   text payload from a caller-owned array into pooled declaration storage.
+   `Argument` carries `name`, `desc`, `defaultText`, `required`, and `kind`.
+   Text metadata for a parser variant, such as a sentinel marker, travels in
+   the argument's opaque default text rather than in a variant payload or a
+   separate metadata field, since Goose cannot safely copy a text payload from
+   a caller-owned array into pooled declaration storage.
 
 8. **`validation::*` is conversion and validation.**
    Parsing uses the schema directly. `validation::parse(text, _: T) -> T, bool`

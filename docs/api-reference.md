@@ -154,10 +154,13 @@ remaining token are captured as one value. Because the parser consumes the rest
 of the token list, no subcommand can be selected after the marker.
 
 - The marker must not be empty.
-- `--`, `-h`, and `--help` are handled by the core and cannot be sentinel
-  markers.
-- `ctx.getSource(name)` distinguishes an absent capture from a commandline one.
+- `--`, `-h`, and `--help` are reserved and cannot be sentinel markers.
+- `ctx.getSource(name)` distinguishes an absent capture (`default`) from a
+  commandline one.
 - `sentinelTokens(text)` decodes the captured value into `const u8[:][>..]`.
+  An absent capture decodes to an empty token list.
+- The marker is stored in the argument's opaque default text; read sentinel
+  values through `sentinelTokens`.
 
 ### `Argument`
 

@@ -27,6 +27,10 @@ fn exec(ctx: ExecContext&) {
     print("root", " profile=", ctx.getArg<const u8[:]>("profile"));
 }
 
+var lastPortValid = false;
+var lastEnabledValid = false;
+var lastCountValid = false;
+
 fn exec(_: CLI.serve, ctx: ExecContext&) {
     const parent .= ctx.parent;
     const profile = if parent {
@@ -34,25 +38,37 @@ fn exec(_: CLI.serve, ctx: ExecContext&) {
     } else {
         "null"
     };
+    let port, portOk = ctx.getArg<i64>("port");
+    let enabled, enabledOk = ctx.getArg<bool>("enabled");
+    let count, countOk = ctx.getArg<i64>("count");
+    lastPortValid = portOk;
+    lastEnabledValid = enabledOk;
+    lastCountValid = countOk;
     print(
         "serve: ",
         ctx.getSource("verbose") == gander::ArgumentSource.commandline,
         " ",
         ctx.getArg<bool>("verbose"),
         " ",
-        ctx.getArg<i64>("port"),
+        port,
         " ",
-        ctx.getArg<bool>("enabled"),
+        enabled,
         " ",
         ctx.getArg<const u8[:]>("output"),
         " ",
         ctx.getArg<const u8[:]>("input"),
         " ",
-        ctx.getArg<i64>("count"),
+        count,
         " ",
         ctx.getSource("count") == gander::ArgumentSource.commandline,
         " profile=",
         profile,
+        " valid=",
+        portOk,
+        ",",
+        enabledOk,
+        ",",
+        countOk,
     )
 }
 
@@ -109,20 +125,21 @@ fn main() {
     assert(!gander::parse(cli, ["tool", "serve", "input.txt"]));
     assert(gander::parseError().len > 0);
 
-    assert(!gander::parse(cli, ["tool", "serve", "--port=not-a-number", "input.txt"]));
-    assert(gander::parseError().len > 0);
+    // Built-in conversion validity is reported by getArg, not parse.
+    cli.run<CLI>(["tool", "serve", "--port=not-a-number", "--enabled=true", "input.txt"]);
+    assert(!lastPortValid && lastEnabledValid && lastCountValid);
+    cli.run<CLI>(["tool", "serve", "--port=9223372036854775808", "--enabled=true", "input.txt"]);
+    assert(!lastPortValid && lastEnabledValid && lastCountValid);
+    cli.run<CLI>(["tool", "serve", "--port=-9223372036854775808", "--enabled=true", "input.txt"]);
+    assert(lastPortValid && lastEnabledValid && lastCountValid);
+    cli.run<CLI>(["tool", "serve", "--port=-9223372036854775809", "--enabled=true", "input.txt"]);
+    assert(!lastPortValid && lastEnabledValid && lastCountValid);
+    cli.run<CLI>(["tool", "serve", "--port=8080", "--enabled=maybe", "input.txt"]);
+    assert(lastPortValid && !lastEnabledValid && lastCountValid);
+    cli.run<CLI>(["tool", "serve", "--port=8080", "--enabled=true", "one.txt", "two.txt"]);
+    assert(lastPortValid && lastEnabledValid && !lastCountValid);
 
-    assert(!gander::parse(cli, ["tool", "serve", "--port=9223372036854775808", "--enabled=true", "input.txt"]));
-    assert(gander::parseError().len > 0);
-
-    assert(gander::parse(cli, ["tool", "serve", "--port=-9223372036854775808", "--enabled=true", "input.txt"]));
-    assert(!gander::parse(cli, ["tool", "serve", "--port=-9223372036854775809", "--enabled=true", "input.txt"]));
-    assert(gander::parseError().len > 0);
-
-    assert(!gander::parse(cli, ["tool", "serve", "--port=8080", "--enabled=maybe", "input.txt"]));
-    assert(gander::parseError().len > 0);
-
-    assert(!gander::parse(cli, ["tool", "serve", "one.txt", "two.txt"]));
+    assert(!gander::parse(cli, ["tool", "serve", "--port=8080", "--enabled=true", "one.txt", "two.txt", "three.txt"]));
     assert(gander::parseError().len > 0);
 
     assert(gander::parse(cli, ["tool", "serve", "--help"]));
@@ -131,6 +148,7 @@ fn main() {
     cli.run<CLI>(["tool", "serve", "--unknown", "input.txt"]);
     cli.run<CLI>(["tool", "serve", "--help"]);
     // Expected output: successful runs print root and serve callbacks. Invalid
-    // input prints an error and help and skips the serve callback. Help prints
-    // the command tree and skips the serve callback.
+    // input prints an error and help and skips the serve callback. Built-in
+    // conversion failures still run the callback and report valid=false. Help
+    // prints the command tree and skips the serve callback.
 }

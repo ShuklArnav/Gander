@@ -97,9 +97,9 @@ fn exec(_: CLI.run, ctx: ExecContext&) {
 
 The sentinel parser consumes the marker and every remaining token. Because no
 tokens remain, no child command can be selected after the marker. The capture is
-optional; an absent marker produces an empty default and `getSource` reports
-`gander::ArgumentSource.default`. The marker cannot be `--`, `-h`, or `--help`, which the
-core handles itself.
+optional; an absent marker reports `gander::ArgumentSource.default` and decodes
+through `sentinelTokens` to an empty token list. The marker must be non-empty
+and cannot be `--`, `-h`, or `--help`.
 
 ## Argument forms
 

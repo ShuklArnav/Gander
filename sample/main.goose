@@ -32,6 +32,8 @@ fn main() {
         "--priority",
         "high",
         "--blocked",
+        "--@",
+        "tag:urgent",
     ]);
 
     print("\x1b[31m", "Test 3", "\x1b[0m");

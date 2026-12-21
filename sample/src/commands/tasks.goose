@@ -17,6 +17,7 @@ enum TaskCommands {
             option<const u8[:]>("priority", "", "Task priority"),
             option<const u8[:]>("due", "", "Due date, for example 2026-12-15"),
             flag("blocked", "Mark the task as blocked"),
+            sentinel("extra", "--@", "Extra task arguments after --@"),
         ]),
     },
     complete {
@@ -53,7 +54,10 @@ fn exec(_: TaskCommands.add, ctx: ExecContext&) {
         ctx.getArg<const u8[:]>("due"),
         " blocked=",
         ctx.getArg<bool>("blocked"),
-    )
+    );
+    for token in gander::sentinelTokens(ctx.getArg<const u8[:]>("extra")) {
+        print(" extra=", token);
+    }
 }
 
 fn exec(_: TaskCommands.complete, ctx: ExecContext&) {
