@@ -6,143 +6,173 @@ namespace gander;
 /* Argument resolution */
 /***********************/
 
-fn makeArguments(command: Command&, args: Argument[:]) -> ArgumentValues {
-    var values: ArgumentValues = dictionary<const u8[:], ArgumentValue> {};
-    values.reserve(args.len);
-
-    var parsedValues = dictionary<i64, const u8[:]> {};
-    parsedValues.reserve(args.len);
-    for parsed in parseState.options[parseState.optionsStart..] {
-        if sameCommand(parsed.command, command) && parsed.argument >= 0 {
-            parsedValues.insert(parsed.argument, parsed.value);
-        }
-    }
-    for parsed in parseState.positionals[parseState.positionalsStart..] {
-        if sameCommand(parsed.command, command) && parsed.argument >= 0 {
-            parsedValues.insert(parsed.argument, parsed.value);
+fn fillArgumentEntries(state: ExecState&, session: ParseSession&) {
+    for link in session.selected {
+        assert(link);
+        for i in 0..link._arguments.len {
+            let argument = link._arguments[i];
+            if argument.required { continue; }
+            let key = ArgumentKey { command: link._id, index: i };
+            state.arguments.insert(key, argument.defaultText);
+            state.sources.insert(key, ArgumentSource.default);
         }
     }
 
-    for index in 0..args.len {
-        let argument = args[index];
-        var value = defaultValue(argument);
-        let parsed = get(parsedValues, index);
-        if parsed {
-            assert(parsed);
-            value.provided = true;
-            if argument.kind == ArgumentKind.flag {
-                value.text = "true";
-            } else {
-                value.text = parsed;
-            }
-        }
-        values.insert(argument.name, value);
+    for parsed in session.values {
+        let command = parsed.command;
+        guard command else { continue; }
+        let index = findArgumentIndex(command, parsed.name);
+        if index < 0 { continue; }
+        let key = ArgumentKey { command: command._id, index: index };
+        state.arguments.insert(key, parsed.text);
+        state.sources.insert(key, ArgumentSource.commandline);
     }
-    values
 }
 
 /***********************/
 /* Command dispatch    */
 /***********************/
 
-// Continue dispatch into a nested command enum. The value's type names the
-// nested enum, so the two-binding `fields` expansion can infer it.
-recursive fn dispatchChild<T>(_: T&, index: i64) {
-    dispatch<T>(index);
+recursive fn dispatchChild<T>(
+    _:       T&,
+    state:   ExecState&,
+    root:    Command&,
+    session: ParseSession&,
+    index:   i64,
+    parent:  ExecContext?,
+) {
+    dispatch<T>(state, root, session, index, parent);
 }
 
-// Dispatch the commands recorded by the parser.
-recursive fn dispatch<T>(index: i64) {
-    guard index < parseState.commands.len - parseState.commandsStart else {
+// Dispatch the commands recorded by the parser, in root-to-leaf order.
+recursive fn dispatch<T>(
+    state:   ExecState&,
+    root:    Command&,
+    session: ParseSession&,
+    index:   i64,
+    parent:  ExecContext?,
+) {
+    guard index < session.selected.len else {
         return;
     }
-    let command = parseState.commands[parseState.commandsStart + index];
+
+    let command = session.selected[index];
     assert(command);
 
     const for <NAME, VARIANT> in variants<T> {
         if command.name == NAME {
             let variant = VARIANT { .. };
-            let arguments = makeArguments(command, variant.arguments);
-            exec(variant, copy(arguments));
+            let rootLink:    Command? = root;
+            let commandLink: Command? = command;
+            let ctx .= state.frames.push(ExecContext {
+                root:          rootLink,
+                command:       commandLink,
+                helpCommand:   session.helpCommand,
+                errorCommand:  session.errorCommand,
+                parent:        parent,
+                arguments:     state.arguments,
+                sources:       state.sources,
+                error:         session.errorText,
+                helpRequested: session.helpRequested,
+            });
+            exec(variant, ctx);
+
+            if shouldStop() { return; }
+
             const for <PROP, ACCESSOR> in fields<VARIANT> {
                 const if PROP == "commands" {
-                    dispatchChild(variant.ACCESSOR, index + 1);
+                    dispatchChild(variant.ACCESSOR, state, root, session, index + 1, ctx);
                 }
             }
+
+            if shouldStop() { return; }
             return;
         }
     }
 }
 
 /***********************/
+/* Default handlers    */
+/***********************/
+
+fn defaultHandleErrors(ctx: ExecContext&) {
+    if ctx.error.len == 0 { return; }
+
+    print(ctx.error, "\n");
+    if ctx.errorCommand {
+        print(ctx.errorCommand);
+    } else if ctx.command {
+        print(ctx.command);
+    } else {
+        print(ctx.root);
+    }
+    stop();
+}
+
+fn defaultHandleHelp(ctx: ExecContext&) {
+    if !ctx.helpRequested { return; }
+
+    if ctx.helpCommand {
+        print(ctx.helpCommand);
+    } else if ctx.command {
+        print(ctx.command);
+    } else {
+        print(ctx.root);
+    }
+    stop();
+}
+
+/***********************/
 /* Running             */
 /***********************/
 
-fn showParseFailure(command: Command&) {
-    print(parseState.errorValue, "\n");
-    if parseState.errorCommand {
-        print(parseState.errorCommand);
-    } else {
-        print(command);
-    }
-}
+fn runParsed<T>(root: Command&, source) {
+    resetDispatch();
 
-fn showHelp(command: Command&) {
-    if parseState.helpCommand {
-        print(parseState.helpCommand);
-    } else {
-        print(command);
-    }
-}
+    var session = ParseSession { .. };
+    loadArguments(session, source);
 
-fn runParsed<T, F: fn(Command&, u8[:][:]) -> bool>(
-    command: Command&,
-    args,
-) {
-    // The root callback runs for every invocation, including `--help` and
-    // parse errors. It takes a generic argument and no command type.
-    exec(0);
-
-    var text:  u8[>..]    = [];
-    var views: u8[:][>..] = [];
-    beginParse();
-    let copied = copyArguments(args, text, views);
-
-    if !F(command, copied) {
-        if parseState.errorValue.len == 0 {
-            setParseError("Argument parsing failed");
-        }
-        showParseFailure(command);
-        return;
+    var ok = parseTokens(root, session);
+    if ok && !session.helpRequested {
+        ok = validateParse(session);
     }
-    if !parseState.helpRequested && !validateParsedArguments() {
-        showParseFailure(command);
-        return;
+    if !ok && session.errorText.len == 0 {
+        setParseError(session, root, "Argument parsing failed");
     }
-    if parseState.helpRequested {
-        showHelp(command);
-        return;
-    }
+    rememberParseError(session.errorText);
 
-    dispatch<T>(0);
+    var state = ExecState { .. };
+    fillArgumentEntries(state, session);
+
+    let rootLink: Command? = root;
+    let rootContext .= state.frames.push(ExecContext {
+        root:          rootLink,
+        command:       rootLink,
+        helpCommand:   session.helpCommand,
+        errorCommand:  session.errorCommand,
+        parent:        null,
+        arguments:     state.arguments,
+        sources:       state.sources,
+        error:         session.errorText,
+        helpRequested: session.helpRequested,
+    });
+
+    // The root callback runs after parsing on every invocation, including
+    // parse failures and help requests.
+    exec(rootContext);
+
+    if shouldStop() { return; }
+    if session.selected.len > 1 {
+        dispatch<T>(state, root, session, 1, rootContext);
+    }
 }
 
 // Run using the default parser and process arguments.
 fn run<T>(command: Command&) {
-    runParsed<T>(command, args(), parseMutable);
+    runParsed<T>(command, args());
 }
 
 // Run using the default parser and an explicit argument list.
-fn run<T>(command: Command&, args) {
-    runParsed<T>(command, args, parseMutable);
-}
-
-// Run using a custom parser and process arguments.
-fn run<T, F: fn(Command&, u8[:][:]) -> bool>(command: Command&) {
-    runParsed<T>(command, args(), F);
-}
-
-// Run using a custom parser and an explicit argument list.
-fn run<T, F: fn(Command&, u8[:][:]) -> bool>(command: Command&, args) {
-    runParsed<T>(command, args, F);
+fn run<T>(command: Command&, source) {
+    runParsed<T>(command, source);
 }

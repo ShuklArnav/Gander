@@ -1,4 +1,5 @@
 import gander from "..";
+import gander.defaults;
 // In your project, use this insead:
 // import gander from "github.com/ShuklaArnav/Gander@latest";
 
@@ -8,6 +9,7 @@ fn main() {
     let cli .= gander::CLI<CLI>(
         "work",
         "A small project and task manager CLI",
+        arguments([flag("verbose", "Show extra detail")]),
     );
 
     print("\x1b[31m", "Test 1", "\x1b[0m");
@@ -31,6 +33,8 @@ fn main() {
         "--priority",
         "high",
         "--blocked",
+        "--@",
+        "tag:urgent",
     ]);
 
     print("\x1b[31m", "Test 3", "\x1b[0m");

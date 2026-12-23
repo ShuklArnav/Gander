@@ -24,18 +24,24 @@ groups in different files and directories.
 ## Gander features shown
 
 - Enum-based root and nested command construction with `gander::CLI<T>`.
-- A root `fn exec(args)` callback that always runs, plus typed command callbacks.
+- The default `parsing::parsers` registry imported from `gander.defaults`.
+- A root `fn exec(ctx: ExecContext&)` callback that always runs, plus typed
+  command callbacks.
+- A root `flag` read through the parent context chain.
 - Flag and value options, including both `--name value` and `--name=value`.
 - Required positional arguments with names and help descriptions.
-- Callback accessors: generic `getArg<T>` and `isProvided`.
+- Trailing sentinel capture stored as a marker payload and decoded with
+  `sentinelTokens`.
+- Callback accessors: generic `getArg<T>`, `getSource`, and `findRoot`.
 - Explicit argument lists for repeatable invocations.
-- Built-in help and parse-error output; command callbacks are skipped, but the
-  root callback still runs.
+- Explicit `defaultHandleErrors` and `defaultHandleHelp` calls; command
+  callbacks are skipped when a handler stops dispatch, but the root callback
+  always runs.
 
-The sample runs `project create` and `task add`, then requests help and
-intentionally omits the required project name to demonstrate a parse failure.
-The successful commands print their parsed inputs rather than performing the
-corresponding operation.
+The sample runs `project create` and `task add` (the latter with trailing
+`--@` tokens), then requests help and intentionally omits the required project
+name to demonstrate a parse failure. The successful commands print their parsed
+inputs rather than performing the corresponding operation.
 
 ## Check and run
 

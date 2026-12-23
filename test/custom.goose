@@ -1,5 +1,6 @@
 import std;
 import gander from "..";
+import gander.defaults;
 
 struct Point {
     x: i64,
@@ -7,30 +8,30 @@ struct Point {
 }
 
 // A custom type is converted by a `validation::parse` overload when the handler
-// calls the two-argument form of `gander::getArg`.
-fn validation::parse(text: const u8[:], _: Point) -> Point {
+// calls `getArg<T>`. The trailing bool reports whether the text was valid.
+fn validation::parse(text: const u8[:], _: Point) -> Point, bool {
     let parts = split(text, ':');
-    assert(parts.len == 2);
+    if parts.len != 2 { return Point { 0, 0 }, false; }
     let x, xOk = parse_int(parts[0]);
     let y, yOk = parse_int(parts[1]);
-    assert(xOk && yOk);
-    Point { x, y }
+    if !xOk || !yOk { return Point { 0, 0 }, false; }
+    return Point { x, y }, true;
 }
 
 struct Level {
     value: i64,
 }
 
-// An explicit conversion function can have any name and replaces `parse` in
-// the three-argument form of `gander::getArg`.
-fn customParsers::parseLevel(text: const u8[:], _: Level) -> Level {
+// An explicit conversion function can have any name and is passed to
+// `getArg<T>`.
+fn customParsers::parseLevel(text: const u8[:], _: Level) -> Level, bool {
     let value, ok = parse_int(text);
-    assert(ok);
-    Level { value }
+    if !ok { return Level { 0 }, false; }
+    return Level { value }, true;
 }
 
-// Custom defaults are stored through their text form, so a repr overload
-// makes the default parseable again.
+// Custom defaults are stored through their text form, so a repr overload makes
+// the default parseable again.
 fn validation::repr(level: Level) -> u8[>..] {
     str(level.value)
 }
@@ -55,36 +56,52 @@ enum CLI {
     },
 }
 
-fn exec(args) { print("root") }
-fn exec(_: CLI.point, args: ArgumentValues) {
-    let point = args.getArg<Point>("point");
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);
+    gander::defaultHandleHelp(ctx);
+    print("root")
+}
+
+fn exec(_: CLI.point, ctx: ExecContext&) {
+    let point, ok = ctx.getArg<Point>("point");
     print(
         "point: ",
         point.x,
         ",",
         point.y,
         " label=",
-        args.getArg<const u8[:]>("label"),
+        ctx.getArg<const u8[:]>("label"),
         " scale=",
-        args.getArg<i64>("scale"),
+        ctx.getArg<i64>("scale"),
         " verbose=",
-        args.getArg<bool>("verbose"),
+        ctx.getArg<bool>("verbose"),
+        " valid=",
+        ok,
     );
 }
 
-fn exec(_: CLI.level, args: ArgumentValues) {
-    let level = args.getArg<Level>("level", customParsers::parseLevel);
-    print("level: ", level.value, " provided=", args.isProvided("level"));
+fn exec(_: CLI.level, ctx: ExecContext&) {
+    let level = ctx.getArg<Level>("level", customParsers::parseLevel);
+    print(
+        "level: ",
+        level.value,
+        " provided=",
+        ctx.getSource("level") == gander::ArgumentSource.commandline,
+    );
 }
 
 fn main() {
     let cli .= gander::CLI<CLI>("custom", "Custom argument types");
     cli.run<CLI>(["custom", "point", "3:4", "--label", "origin", "--scale", "2", "--verbose"]);
+    // Invalid custom text does not abort; the trailing bool reports failure.
+    cli.run<CLI>(["custom", "point", "not-a-point"]);
     cli.run<CLI>(["custom", "level"]);
     cli.run<CLI>(["custom", "level", "5"]);
     // Expected output:
     // root
-    // point: 3,4 label=origin scale=2 verbose=true
+    // point: 3,4 label=origin scale=2 verbose=true valid=true
+    // root
+    // point: 0,0 label= scale=1 verbose=false valid=false
     // root
     // level: 2 provided=false
     // root

@@ -16,9 +16,14 @@ enum CLI {
     },
 }
 
-fn exec(args) {
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);
+    gander::defaultHandleHelp(ctx);
     print("Gander project and task manager (demo; no files or network are changed)")
 }
 
-fn exec(_: CLI.project, _args: ArgumentValues) { print("Project workspace") }
-fn exec(_: CLI.task, _args: ArgumentValues) { print("Task workspace") }
+fn exec(_: CLI.project, ctx: ExecContext&) {
+    let root = ctx.findRoot();
+    print("Project workspace (verbose=", root.getArg<bool>("verbose"), ")")
+}
+fn exec(_: CLI.task, _ctx: ExecContext&) { print("Task workspace") }

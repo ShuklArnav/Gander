@@ -1,4 +1,5 @@
 import gander from "..";
+import gander.defaults;
 
 enum CLI {
     serve {
@@ -15,96 +16,63 @@ enum CLI {
     },
 }
 
-fn exec(args) { print("root") }
-fn exec(_: CLI.serve, args: ArgumentValues) {
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);
+    gander::defaultHandleHelp(ctx);
+    print("root", " profile=", ctx.getArg<const u8[:]>("profile"));
+}
+
+var lastPortValid = false;
+var lastEnabledValid = false;
+var lastCountValid = false;
+
+fn exec(_: CLI.serve, ctx: ExecContext&) {
+    const parent .= ctx.parent;
+    const profile = if parent {
+        parent.getArg<const u8[:]>("profile")
+    } else {
+        "null"
+    };
+    let port, portOk = ctx.getArg<i64>("port");
+    let enabled, enabledOk = ctx.getArg<bool>("enabled");
+    let count, countOk = ctx.getArg<i64>("count");
+    lastPortValid = portOk;
+    lastEnabledValid = enabledOk;
+    lastCountValid = countOk;
     print(
         "serve: ",
-        args.isProvided("verbose"),
+        ctx.getSource("verbose") == gander::ArgumentSource.commandline,
         " ",
-        args.getArg<bool>("verbose"),
+        ctx.getArg<bool>("verbose"),
         " ",
-        args.getArg<i64>("port"),
+        port,
         " ",
-        args.getArg<bool>("enabled"),
+        enabled,
         " ",
-        args.getArg<const u8[:]>("output"),
+        ctx.getArg<const u8[:]>("output"),
         " ",
-        args.getArg<const u8[:]>("input"),
+        ctx.getArg<const u8[:]>("input"),
         " ",
-        args.getArg<i64>("count"),
+        count,
         " ",
-        args.isProvided("count"),
+        ctx.getSource("count") == gander::ArgumentSource.commandline,
+        " profile=",
+        profile,
+        " valid=",
+        portOk,
+        ",",
+        enabledOk,
+        ",",
+        countOk,
     )
 }
 
-fn customParser(command: gander::Command&, args: u8[:][:]) -> bool {
-    gander::parse(command, args)
-}
-
-fn recordingParser(command: gander::Command&, _: u8[:][:]) -> bool {
-    if command._commands.len != 1 { return false; }
-    let serve = command._commands[0];
-    assert(serve);
-    gander::recordCommand(serve);
-    gander::recordOption(serve, "port", "9091");
-    gander::recordOption(serve, "enabled", "false");
-    gander::recordPositional(serve, 0, "manual.txt");
-    true
-}
-
-fn recordRequiredArguments(serve: gander::Command&) {
-    gander::recordOption(serve, "port", "8080");
-    gander::recordOption(serve, "enabled", "true");
-    gander::recordPositional(serve, 0, "input.txt");
-}
-
-fn unknownOptionParser(command: gander::Command&, _: u8[:][:]) -> bool {
-    let serve = command._commands[0];
-    assert(serve);
-    gander::recordCommand(serve);
-    recordRequiredArguments(serve);
-    gander::recordOption(serve, "unknown", "value");
-    true
-}
-
-fn unknownFlagParser(command: gander::Command&, _: u8[:][:]) -> bool {
-    let serve = command._commands[0];
-    assert(serve);
-    gander::recordCommand(serve);
-    recordRequiredArguments(serve);
-    gander::recordFlag(serve, "unknown");
-    true
-}
-
-fn wrongKindParser(command: gander::Command&, _: u8[:][:]) -> bool {
-    let serve = command._commands[0];
-    assert(serve);
-    gander::recordCommand(serve);
-    recordRequiredArguments(serve);
-    gander::recordFlag(serve, "port");
-    true
-}
-
-fn outOfRangePositionalParser(command: gander::Command&, _: u8[:][:]) -> bool {
-    let serve = command._commands[0];
-    assert(serve);
-    gander::recordCommand(serve);
-    recordRequiredArguments(serve);
-    gander::recordPositional(serve, 2, "extra.txt");
-    true
-}
-
-fn unselectedCommandParser(command: gander::Command&, _: u8[:][:]) -> bool {
-    let serve = command._commands[0];
-    assert(serve);
-    gander::recordCommand(serve);
-    recordRequiredArguments(serve);
-    gander::recordPositional(command, 0, "root.txt");
-    true
-}
-
 fn main() {
-    let cli .= gander::CLI<CLI>("tool", "A parser test");
+    let cli .= gander::CLI<CLI>(
+        "tool",
+        "A parser test",
+        arguments([option<const u8[:]>("profile", "dev", "Global profile")]),
+    );
 
     cli.run<CLI>([
         "tool",
@@ -119,35 +87,25 @@ fn main() {
         "input.txt",
     ]);
 
-    cli.run<CLI>(
-        [
-            "tool",
-            "serve",
-            "--port=9090",
-            "--enabled=false",
-            "--output=custom.txt",
-            "custom-input.txt",
-        ],
-        customParser,
-    );
+    cli.run<CLI>([
+        "tool",
+        "serve",
+        "--port=9090",
+        "--enabled=false",
+        "--output=custom.txt",
+        "custom-input.txt",
+    ]);
+
     cli.run<CLI>(["tool", "serve", "--port=8081", "--enabled=true", "--", "-dash-input.txt"]);
     cli.run<CLI>(["tool", "serve", "--port=8082", "--enabled=true", "explicit.txt", "3"]);
-    cli.run<CLI>(["tool", "serve"], recordingParser);
-    gander::run<CLI>(cli, customParser);
+    cli.run<CLI>(["tool", "--profile", "prod", "serve", "--port=8084", "--enabled=true", "global.txt"]);
 
-    cli.run<CLI>(["tool"], unknownOptionParser);
+    assert(gander::parse(cli, ["tool", "serve", "--port=8083", "--enabled=true", "input.txt"]));
+    assert(gander::parse(cli, ["tool", "--profile=prod", "serve", "--port=8083", "--enabled=true", "input.txt"]));
+    assert(gander::parse(cli, ["tool", "--profile", "serve", "serve", "--port=8083", "--enabled=true", "input.txt"]));
+    assert(!gander::parse(cli, ["tool", "serve", "--profile", "prod", "input.txt"]));
     assert(gander::parseError().len > 0);
-
-    cli.run<CLI>(["tool"], unknownFlagParser);
-    assert(gander::parseError().len > 0);
-
-    cli.run<CLI>(["tool"], wrongKindParser);
-    assert(gander::parseError().len > 0);
-
-    cli.run<CLI>(["tool"], outOfRangePositionalParser);
-    assert(gander::parseError().len > 0);
-
-    cli.run<CLI>(["tool"], unselectedCommandParser);
+    assert(!gander::parse(cli, ["tool", "--profile", "serve", "input.txt"]));
     assert(gander::parseError().len > 0);
 
     assert(!gander::parse(cli, ["tool", "serve", "--unknown", "input.txt"]));
@@ -162,26 +120,30 @@ fn main() {
     assert(!gander::parse(cli, ["tool", "serve", "input.txt"]));
     assert(gander::parseError().len > 0);
 
-    assert(!gander::parse(cli, ["tool", "serve", "--port=not-a-number", "input.txt"]));
+    // Built-in conversion validity is reported by getArg, not parse.
+    cli.run<CLI>(["tool", "serve", "--port=not-a-number", "--enabled=true", "input.txt"]);
+    assert(!lastPortValid && lastEnabledValid && lastCountValid);
+    cli.run<CLI>(["tool", "serve", "--port=9223372036854775808", "--enabled=true", "input.txt"]);
+    assert(!lastPortValid && lastEnabledValid && lastCountValid);
+    cli.run<CLI>(["tool", "serve", "--port=-9223372036854775808", "--enabled=true", "input.txt"]);
+    assert(lastPortValid && lastEnabledValid && lastCountValid);
+    cli.run<CLI>(["tool", "serve", "--port=-9223372036854775809", "--enabled=true", "input.txt"]);
+    assert(!lastPortValid && lastEnabledValid && lastCountValid);
+    cli.run<CLI>(["tool", "serve", "--port=8080", "--enabled=maybe", "input.txt"]);
+    assert(lastPortValid && !lastEnabledValid && lastCountValid);
+    cli.run<CLI>(["tool", "serve", "--port=8080", "--enabled=true", "one.txt", "two.txt"]);
+    assert(lastPortValid && lastEnabledValid && !lastCountValid);
+
+    assert(!gander::parse(cli, ["tool", "serve", "--port=8080", "--enabled=true", "one.txt", "two.txt", "three.txt"]));
     assert(gander::parseError().len > 0);
 
-    assert(!gander::parse(cli, ["tool", "serve", "--port=9223372036854775808", "--enabled=true", "input.txt"]));
-    assert(gander::parseError().len > 0);
-
-    assert(gander::parse(cli, ["tool", "serve", "--port=-9223372036854775808", "--enabled=true", "input.txt"]));
-    assert(!gander::parse(cli, ["tool", "serve", "--port=-9223372036854775809", "--enabled=true", "input.txt"]));
-    assert(gander::parseError().len > 0);
-
-    assert(!gander::parse(cli, ["tool", "serve", "--port=8080", "--enabled=maybe", "input.txt"]));
-    assert(gander::parseError().len > 0);
-
-    assert(!gander::parse(cli, ["tool", "serve", "one.txt", "two.txt"]));
-    assert(gander::parseError().len > 0);
+    assert(gander::parse(cli, ["tool", "serve", "--help"]));
+    assert(gander::parseError().len == 0);
 
     cli.run<CLI>(["tool", "serve", "--unknown", "input.txt"]);
     cli.run<CLI>(["tool", "serve", "--help"]);
-    // Expected output: the root callback prints once per run, including the
-    // final help and error cases. Successful runs also print the serve
-    // callback; invalid input shows an error and help and skips command
-    // callbacks. Malformed custom records are rejected.
+    // Expected output: successful runs print root and serve callbacks. Invalid
+    // input prints an error and help and skips the serve callback. Built-in
+    // conversion failures still run the callback and report valid=false. Help
+    // prints the command tree and skips the serve callback.
 }

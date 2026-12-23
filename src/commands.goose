@@ -13,13 +13,12 @@ fn make(
     desc:      const u8[:],
 ) -> Command& {
     commandpool.alloc_ref(Command {
-        name:         name,
-        shortdesc:    shortdesc,
-        desc:         desc,
-        _commands:    commands.alloc_slice(0),
-        _arguments:   argumentPool.alloc_slice(0),
-        _positionals: indexPool.alloc_slice(0),
-        _options:     indexPool.alloc_slice(0),
+        name:       name,
+        shortdesc:  shortdesc,
+        desc:       desc,
+        _id:        commandpool.items.len,
+        _commands:  commands.alloc_slice(0),
+        _arguments: argumentPool.alloc_slice(0),
     })
 }
 
@@ -27,20 +26,26 @@ fn make(
 /* The Root `Command` */
 /**********************/
 
-// Create the root `Command`.
+// Create the root `Command`. Root arguments are parsed while the root schema
+// is active, before a child command is selected. Descendant commands reach
+// them through the context parent chain.
 fn CLI(
-    name: const u8[:],
-    desc: const u8[:] = "",
+    name:          const u8[:],
+    desc:          const u8[:] = "",
+    rootArguments: Argument[:] = arguments([]),
 ) -> Command& {
-    make(name, "", desc)
+    let root .= make(name, "", desc);
+    addArguments(root, rootArguments);
+    root
 }
 
 // Create the root `Command` from an enum type.
 fn CLI<T>(
-    name: const u8[:],
-    desc: const u8[:] = "",
+    name:          const u8[:],
+    desc:          const u8[:] = "",
+    rootArguments: Argument[:] = arguments([]),
 ) -> Command& {
-    CLI(name, desc).command<T>()
+    CLI(name, desc, rootArguments).command<T>()
 }
 
 /**********************/
@@ -103,36 +108,25 @@ recursive fn command<T>(com: Command&) -> Command& {
 /* Argument attachment     */
 /***************************/
 
-fn appendArgument(command: Command&, argument: Argument) {
+fn addArguments(command: Command&, args: Argument[:]) {
+    var seen = dictionary<const u8[:], bool> {};
     for existing in command._arguments {
-        if existing.name == argument.name {
+        seen.insert(existing.name, true);
+    }
+
+    for argument in args {
+        if !seen.insert(argument.name, true) {
             abort("argument names must be unique");
         }
     }
 
-    let index = command._arguments.len;
-    command._arguments = argumentPool.realloc_slice(command._arguments, index + 1);
-    command._arguments[index] = argument;
+    let firstArgument = command._arguments.len;
+    command._arguments = argumentPool.realloc_slice(
+        command._arguments,
+        firstArgument + args.len,
+    );
 
-    if argument.kind == ArgumentKind.positional {
-        let positionalIndex = command._positionals.len;
-        command._positionals = indexPool.realloc_slice(
-            command._positionals,
-            positionalIndex + 1,
-        );
-        command._positionals[positionalIndex] = index;
-    } else {
-        let optionIndex = command._options.len;
-        command._options = indexPool.realloc_slice(
-            command._options,
-            optionIndex + 1,
-        );
-        command._options[optionIndex] = index;
-    }
-}
-
-fn addArguments(command: Command&, args: Argument[:]) {
-    for argument in args {
-        appendArgument(command, argument);
+    for i in 0..args.len {
+        command._arguments[firstArgument + i] = args[i];
     }
 }

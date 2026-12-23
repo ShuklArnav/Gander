@@ -1,4 +1,5 @@
 import gander from "..";
+import gander.defaults;
 
 enum CLI {
     command1 {
@@ -44,24 +45,28 @@ enum Command2 {
     },
 }
 
-fn exec(args) { print("Running `goose`") }
-fn exec(_: CLI.command1, args: ArgumentValues) {
+fn exec(ctx: ExecContext&) {
+    gander::defaultHandleErrors(ctx);
+    gander::defaultHandleHelp(ctx);
+    print("Running `goose`")
+}
+fn exec(_: CLI.command1, ctx: ExecContext&) {
     print(
         "Running `goose command1` with --some=",
-        args.getArg<i64>("some"),
+        ctx.getArg<i64>("some"),
         " scope=",
-        args.getArg<const u8[:]>("scope"),
+        ctx.getArg<const u8[:]>("scope"),
     )
 }
-fn exec(_: Command1.subcommand1, args: ArgumentValues) {
-    print("Running `goose command1 subcommand1` with ", args.getArg<const u8[:]>("Some"))
+fn exec(_: Command1.subcommand1, ctx: ExecContext&) {
+    print("Running `goose command1 subcommand1` with ", ctx.getArg<const u8[:]>("Some"))
 }
-fn exec(_: Command1.subcommand2, _args: ArgumentValues) {
+fn exec(_: Command1.subcommand2, _ctx: ExecContext&) {
     print("Running `goose command1 subcommand2`")
 }
-fn exec(_: Command2.subcommand1, _args: ArgumentValues) {}
-fn exec(_: Command2.subcommand2, _args: ArgumentValues) {}
-fn exec(_: CLI.command2, _args: ArgumentValues) {}
+fn exec(_: Command2.subcommand1, _ctx: ExecContext&) {}
+fn exec(_: Command2.subcommand2, _ctx: ExecContext&) {}
+fn exec(_: CLI.command2, _ctx: ExecContext&) {}
 
 fn main() {
     let cli .= gander::CLI<CLI>("goose", "The Goose runtime");
