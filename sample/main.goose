@@ -1,4 +1,5 @@
 import gander from "..";
+import gander.defaults;
 // In your project, use this insead:
 // import gander from "github.com/ShuklaArnav/Gander@latest";
 

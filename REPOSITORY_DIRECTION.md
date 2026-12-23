@@ -38,7 +38,9 @@ machinery as composable, public Goose code.
 
    A library may also ship a complete preset that defines `parsing::parsers`.
    That is a convenience, not a composition mechanism: importing two complete
-   presets would define the enum twice.
+   presets would define the enum twice. Gander's own preset is
+   `defaults.goose`, which imports `validators.goose` and the files in
+   `parsers/` and defines the default `parsing::parsers` enum.
 
 2. **Parser variants carry semantic roles.**
    `ArgumentKind` is removed. `Argument.kind` is a `parsing::parsers` variant.
@@ -72,13 +74,16 @@ machinery as composable, public Goose code.
    Argument types are vertical slices. A file that defines a `flag` argument
    provides its `flag(...)` declaration helper, its `parsing::parser` overload,
    and documentation telling the user to add `flag` to `parsing::parsers`.
-   Several argument files live in one directory.
+   Several argument files live in one directory. `parsers/` holds Gander's
+   default argument files, `validators.goose` holds built-in conversions, and
+   `defaults.goose` imports them and defines the default `parsing::parsers`
+   enum.
 
    `Argument` carries `name`, `desc`, `defaultText`, `required`, and `kind`.
-   Text metadata for a parser variant, such as a sentinel marker, travels in
-   the argument's opaque default text rather than in a variant payload or a
-   separate metadata field, since Goose cannot safely copy a text payload from
-   a caller-owned array into pooled declaration storage.
+   Variant payloads can carry metadata, including text fields; `arguments()`
+   persists `const u8[:]` payload fields into pooled declaration storage. The
+   sentinel marker is stored in its variant payload rather than in the
+   argument's default text.
 
 8. **`validation::*` is conversion and validation.**
    Parsing uses the schema directly. `validation::parse(text, _: T) -> T, bool`

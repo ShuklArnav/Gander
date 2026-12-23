@@ -135,6 +135,13 @@ fn requestHelp(ctx: ParserContext&) {
 /* Value accessors */
 /*******************/
 
+// A holder whose `..` constructor yields the default value for any `T`,
+// including non-fixed types that `default<T>()` rejects. Its field supplies
+// the type witness conversion functions take.
+struct ArgumentDefault<T> {
+    value: T,
+}
+
 // Return a parsed argument by name from this command frame. A
 // `validation::parse` overload for `T` does the conversion and reports whether
 // the text is valid. Unknown names and invalid conversions both return false.
@@ -148,12 +155,21 @@ fn getArg<T, F>(
     name: const u8[:],
 ) -> T, bool {
     let command = ctx.command;
-    guard command else { return default<T>(), false; }
+    if !command {
+        let value, ok = F("", ArgumentDefault<T> { .. }.value);
+        return value, false;
+    }
     let index = findArgumentIndex(command, name);
-    if index < 0 { return default<T>(), false; }
+    if index < 0 {
+        let value, ok = F("", ArgumentDefault<T> { .. }.value);
+        return value, false;
+    }
     let value = get(ctx.arguments, ArgumentKey { command._id, index });
-    guard value else { return default<T>(), false; }
-    return F(value, default<T>())
+    guard value else {
+        let value, ok = F("", ArgumentDefault<T> { .. }.value);
+        return value, false;
+    }
+    return F(value, ArgumentDefault<T> { .. }.value)
 }
 
 // Report where the argument value for this command frame came from. An

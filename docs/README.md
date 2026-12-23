@@ -10,6 +10,11 @@ can compose parsers, argument declarations, validation, help, and dispatch to
 build their own CLI conventions. See [Philosophy](philosophy.md) for the
 principles behind that design.
 
+Most programs can start with `import gander.defaults;`, which supplies the
+default `parsing::parsers` enum, the built-in argument files, and value
+conversions. Programs that add custom parser variants import the individual
+`gander.parsers.*` files and define their own enum.
+
 > **Note:** Gander's API is unstable until v2.0.0. Breaking changes may land in
 > any release before then.
 

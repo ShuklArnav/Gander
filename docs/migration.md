@@ -10,19 +10,18 @@ is released.
 
 ## Define a parser registry
 
-Every program that imports Gander now defines `parsing::parsers`. A CLI that uses
-only Gander's default argument files declares:
+Every program that imports Gander either uses the default parser set or defines
+its own `parsing::parsers` enum. A CLI that uses only Gander's defaults writes:
 
 ```goose
-enum parsing::parsers {
-    flag,
-    option,
-    positional,
-    sentinel,
-}
+import gander.defaults;
 ```
 
-Add extension variants to the same enum. There is no runtime registry.
+This imports the default argument files and `validators.goose` and defines the
+default parser enum containing `flag`, `option`, `positional`, and `sentinel`.
+A program that adds extension variants defines its own `parsing::parsers` enum
+instead, importing the individual parser files it uses and
+`gander.validators`. There is no runtime registry.
 
 ## Replace `ArgumentKind` with a parser variant
 
@@ -36,17 +35,17 @@ flag("verbose"),
 
 The declaration helpers keep their names, but `Argument.kind` is now a
 `parsing::parsers` variant. A custom argument file supplies a declaration helper
-that passes its own variant to `makeRequiredArgument` or
-`makeDefaultArgument`:
+that constructs its variant value directly and passes it to
+`makeRequiredArgument` or `makeDefaultArgument`:
 
 ```goose
 // v2
 fn hashOption(name: const u8[:], desc: const u8[:] = "") -> Argument {
-    gander::makeRequiredArgument<const u8[:]>(
+    return gander::makeRequiredArgument<const u8[:]>(
         name,
-        parsing::parsers.hashOption,
+        parsing::parsers.hashOption { marker: '#' },
         desc,
-    )
+    );
 }
 ```
 

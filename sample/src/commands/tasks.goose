@@ -55,7 +55,9 @@ fn exec(_: TaskCommands.add, ctx: ExecContext&) {
         " blocked=",
         ctx.getArg<bool>("blocked"),
     );
-    for token in gander::sentinelTokens(ctx.getArg<const u8[:]>("extra")) {
+    let extra, valid = sentinelTokens(ctx.getArg<const u8[:]>("extra"));
+    assert(valid);
+    for token in extra {
         print(" extra=", token);
     }
 }

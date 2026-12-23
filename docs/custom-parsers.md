@@ -14,17 +14,27 @@ An argument file provides:
 3. documentation for the variant name and metadata.
 
 A user opts in by adding the variant to their own `parsing::parsers` enum.
+`import gander.defaults;` provides a default enum containing Gander's built-in
+variants. Because `defaults.goose` declares that enum, a program that adds
+custom variants instead imports the individual `gander.parsers.*` files it
+needs plus `gander.validators`, and defines its own `parsing::parsers` enum.
 
 ## Example: a `#name value` option
 
-Define the variant in the CLI:
+Define the variant and add the parser files its other variants need:
 
 ```goose
+import gander.parsers.flag;
+import gander.parsers.option;
+import gander.parsers.positional;
+import gander.parsers.sentinel;
+import gander.validators;
+
 enum parsing::parsers {
     flag,
     option,
     positional,
-    sentinel,
+    sentinel { marker: const u8[:] },
     hashOption { marker: u8 = '#' },
 }
 ```
@@ -36,18 +46,21 @@ fn hashOption(
     name: const u8[:],
     desc: const u8[:] = "",
 ) -> Argument {
-    gander::makeRequiredArgument<const u8[:]>(
+    return gander::makeRequiredArgument<const u8[:]>(
         name,
         parsing::parsers.hashOption { marker: '#' },
         desc,
-    )
+    );
 }
 ```
 
-`makeRequiredArgument<T>` and `makeDefaultArgument<T>` are public constructors.
-The parser variant decides whether the core treats an argument as positional or
-named: `parsing::parsers.positional` is positional, all other variants are
-named. The validation category is derived from `T` when the helper is expanded.
+The declaration helper constructs the parser variant value directly and passes
+it to `makeRequiredArgument<T>` or `makeDefaultArgument<T>`, including explicit
+payload fields such as `hashOption { marker: '#' }`. Both constructors are
+public. The parser variant decides whether the core treats an argument as
+positional or named: `parsing::parsers.positional` is positional, all other
+variants are named. The validation category is derived from `T` when the helper
+is expanded.
 
 Write the parser overload:
 
@@ -130,49 +143,58 @@ child selection fails.
 
 ## Metadata
 
-Fixed-size metadata can live on the variant itself:
+Metadata can live on the variant itself. A custom parser set still imports the
+individual parser files it uses and defines its own enum:
 
 ```goose
 enum parsing::parsers {
     flag,
     option,
     positional,
-    sentinel,
+    sentinel { marker: const u8[:] },
     windowsOption { prefix: u8 = '/' },
 }
 ```
 
 ```goose
 fn windowsOption(name: const u8[:], desc: const u8[:] = "") -> Argument {
-    gander::makeRequiredArgument<const u8[:]>(
+    return gander::makeRequiredArgument<const u8[:]>(
         name,
         parsing::parsers.windowsOption { prefix: '/' },
         desc,
-    )
+    );
 }
 ```
 
-`Argument` has no separate metadata field. Fixed-size metadata can live on a
-variant payload as above. Text metadata must travel through a persisted text
-field; the default `sentinel` encodes its marker at the start of the argument's
-opaque default value with a tag and length prefix. `sentinelTokens` recognizes
-that marker-only default and decodes it as an empty token list, while captured
-values decode their length-prefixed tokens.
+`Argument` has no separate metadata field. Metadata can live on a variant
+payload as above. `arguments()` persists `const u8[:]` payload fields into pooled
+declaration storage, so text metadata can live in the payload too. The default
+`sentinel` stores its marker in its `marker: const u8[:]` variant payload. Its
+declaration helper expands `parsing::parsers` directly to construct the payload,
+and `sentinelTokens` decodes recorded text: the marker-less default decodes to an
+empty token list and captured values decode as their length-prefixed tokens.
 
 ## Default examples
 
 Gander's own argument files use exactly this API:
 
-- `src/parsers/flag.goose` — `flag`
-- `src/parsers/option.goose` — `option`
-- `src/parsers/positional.goose` — `positional`
-- `src/parsers/sentinel.goose` — `sentinel`
+- `parsers/flag.goose` - `flag`
+- `parsers/option.goose` - `option`
+- `parsers/positional.goose` - `positional`
+- `parsers/sentinel.goose` - `sentinel`
 
-The sentinel is a good advanced example. It reads its marker from the opaque
-default text, appends a tagged, length-prefixed encoding of the remaining tokens
-to `ctx.session.text`, records that slice, and advances past the marker and the
-entire rest of the token list. Because no tokens remain, no later command can be
-selected without any core-specific branch.
+`defaults.goose` imports those four files and `validators.goose` and defines
+the default `parsing::parsers` enum, so a program using only Gander's defaults
+can write `import gander.defaults;`. A program with custom parser variants
+imports the individual files it uses and defines its own enum instead.
+
+The sentinel is a good advanced example. It reads its marker from its variant
+payload, appends a tagged, length-prefixed encoding of the remaining tokens to
+`ctx.session.text`, records that slice, and advances past the marker and the
+entire rest of the token list. Read the raw value and decode it with
+`sentinelTokens`; the function returns the captured tokens and a validity flag.
+Because no tokens remain, no later command can be selected without any
+core-specific branch.
 
 ## Testing an extension
 

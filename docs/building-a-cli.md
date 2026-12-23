@@ -1,7 +1,7 @@
 # Building a CLI
 
-Import Gander, define the parser variants the CLI uses, declare an enum for the
-root command, and use enum fields to describe nested commands and arguments.
+Import Gander and its default argument set, declare an enum for the root
+command, and use enum fields to describe nested commands and arguments.
 
 > For the principles behind Gander's defaults and extension points, see
 > [Philosophy](philosophy.md).
@@ -10,13 +10,7 @@ root command, and use enum fields to describe nested commands and arguments.
 
 ```goose
 import gander from "https://github.com/ShuklArnav/Gander@latest";
-
-enum parsing::parsers {
-    flag,
-    option,
-    positional,
-    sentinel,
-}
+import gander.defaults;
 
 enum CLI {
     serve {
@@ -53,12 +47,16 @@ yourself.
 
 ## Parser variants
 
-`parsing::parsers` is user-defined. Each variant names a token syntax. Gander's
-default argument files provide `flag`, `option`, `positional`, and `sentinel`,
-so a CLI using only the defaults declares those four.
+`parsing::parsers` is supplied by a preset such as `import gander.defaults;` or
+declared by the program. Each variant names a token syntax.
+`import gander.defaults;` provides the default `parsing::parsers` enum with
+`flag`, `option`, `positional`, and `sentinel`; the `sentinel` variant carries
+its marker in its payload.
 
-Add a variant to use an extension. Each extension supplies a declaration helper
-and a `parsing::parser` overload; see [Custom parsers](custom-parsers.md).
+Add a variant to use an extension. A custom parser set imports the individual
+`gander.parsers.*` files it needs and `gander.validators`, then defines its own
+`parsing::parsers` enum. Each extension supplies a declaration helper and a
+`parsing::parser` overload; see [Custom parsers](custom-parsers.md).
 
 ## Enum fields
 
@@ -200,8 +198,10 @@ const arguments: Argument[:] = arguments([
 
 ```goose
 fn exec(_: CLI.run, ctx: ExecContext&) {
+    let tokens, valid = sentinelTokens(ctx.getArg<const u8[:]>("args"));
+    assert(valid);
     if ctx.getSource("args") == gander::ArgumentSource.commandline {
-        for token in gander::sentinelTokens(ctx.getArg<const u8[:]>("args")) {
+        for token in tokens {
             print(token);
         }
     }
@@ -211,4 +211,5 @@ fn exec(_: CLI.run, ctx: ExecContext&) {
 The capture is optional; an absent marker reports
 `gander::ArgumentSource.default` and `sentinelTokens` decodes it to an empty
 token list. No subcommand can be selected after the marker because every
-remaining token is consumed by the sentinel.
+remaining token is consumed by the sentinel. Declare `sentinel` with its marker
+payload in `parsing::parsers`: `sentinel { marker: const u8[:] }`.

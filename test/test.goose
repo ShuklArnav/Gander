@@ -1,10 +1,5 @@
 import gander from "..";
-
-enum parsing::parsers {
-    flag,
-    option,
-    positional,
-}
+import gander.defaults;
 
 enum CLI {
     command1 {

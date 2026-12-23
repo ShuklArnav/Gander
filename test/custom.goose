@@ -1,11 +1,6 @@
 import std;
 import gander from "..";
-
-enum parsing::parsers {
-    flag,
-    option,
-    positional,
-}
+import gander.defaults;
 
 struct Point {
     x: i64,

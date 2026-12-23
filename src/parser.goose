@@ -99,9 +99,23 @@ fn findChild(command: Command&, name: const u8[:]) -> Command? {
 }
 
 fn canSelectChild(command: Command&, positionalIndex: i64) -> bool {
-    all(command._positionals[positionalIndex..]) {
-        !command._arguments[it].required
+    var seen: i64 = 0;
+    for argument in command._arguments {
+        if getArgumentTypeName(argument.kind) != "positional" { continue; }
+        if seen >= positionalIndex && argument.required { return false; }
+        seen += 1;
     }
+    true
+}
+
+fn findPositionalArgument(command: Command&, positionalIndex: i64) -> i64 {
+    var seen: i64 = 0;
+    for i in 0..command._arguments.len {
+        if getArgumentTypeName(command._arguments[i].kind) != "positional" { continue; }
+        if seen == positionalIndex { return i; }
+        seen += 1;
+    }
+    -1
 }
 
 fn findArgumentIndex(command: Command&, name: const u8[:]) -> i64 {
@@ -128,8 +142,8 @@ fn parseTokens(root: Command&, session: ParseSession&) -> bool {
         }
 
         var matched = false;
-        for index in command._options {
-            let argument = command._arguments[index];
+        for argument in command._arguments {
+            if getArgumentTypeName(argument.kind) == "positional" { continue; }
             var ctx = ParserContext {
                 session,
                 command,
@@ -165,11 +179,11 @@ fn parseTokens(root: Command&, session: ParseSession&) -> bool {
             continue;
         }
 
-        if positionalIndex >= command._positionals.len {
+        let argumentIndex = findPositionalArgument(command, positionalIndex);
+        if argumentIndex < 0 {
             return fail(session, command, "Unexpected argument: ", current);
         }
 
-        let argumentIndex = command._positionals[positionalIndex];
         let argument = command._arguments[argumentIndex];
         var ctx = ParserContext {
             session,
@@ -214,13 +228,23 @@ fn validateCommand(command: Command&, session: ParseSession&) -> bool {
         if !argument.required || parsedArguments.contains(i) {
             continue;
         }
-        if argument.kind == parsing::parsers.positional {
-            return fail(session, command, "Missing positional argument: ", argument.name);
-        }
-        return fail(session, command, "Missing required option: --", argument.name);
+        return fail(session, command, str(
+            "Missing required argument: (",
+            getArgumentTypeName(argument.kind),
+            ") ",
+            argument.name,
+        ));
     }
 
     true
+}
+
+fn getArgumentTypeName(arg: parsing::parsers) {
+    return match arg {
+        const for <N, V> in variants<parsing::parsers> {
+            V _ => N,
+        },
+    };
 }
 
 fn validateParse(session: ParseSession&) -> bool {

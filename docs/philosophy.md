@@ -114,15 +114,17 @@ default, not the definition of a CLI.
 
 The extension model is composition:
 
-- A parser set is a user-defined `parsing::parsers` enum.
+- A parser set is a `parsing::parsers` enum, supplied by a preset such as
+  `gander.defaults` or declared by the program.
 - Each variant carries one token syntax, such as a flag, a value option, a
   positional, or a trailing capture.
 - The core expands the enum and calls the matching `parsing::parser` overload
   for each declared argument. Dispatch is flat; parsers do not call one another.
-- A custom variant can live next to the defaults, so existing syntax keeps
-  working while new syntax is added.
+- A custom parser set can import the default argument files alongside a custom
+  variant, so existing syntax keeps working while new syntax is added.
 - A library can supply a complete preset or a single argument file. A user opts
-  into a variant by adding it to their own enum.
+  into a variant by adding it to their own enum, or imports `gander.defaults`
+  when the built-in set is enough.
 - A parser that does not claim a token returns `ParserResult.noMatch`; the core
   continues. A parser that claims a token but finds it invalid returns
   `ParserResult.failed`, so the token is not silently reinterpreted by a later

@@ -1,7 +1,11 @@
 import gander from "..";
+import gander.parsers.flag;
+import gander.parsers.option;
+import gander.parsers.positional;
+import gander.validators;
 
-// A user-defined parser set. The first four variants opt into Gander's
-// defaults; `hashOption` is a custom value option supplied by this file.
+// A user-defined parser set. The first three variants reuse Gander's built-in
+// parser files; `hashOption` is a custom value option supplied by this file.
 enum parsing::parsers {
     flag,
     option,
@@ -13,11 +17,11 @@ fn hashOption(
     name: const u8[:],
     desc: const u8[:] = "",
 ) -> Argument {
-    gander::makeRequiredArgument<const u8[:]>(
+    return gander::makeRequiredArgument<const u8[:]>(
         name,
         parsing::parsers.hashOption { marker: '#' },
         desc,
-    )
+    );
 }
 
 fn parsing::parser(

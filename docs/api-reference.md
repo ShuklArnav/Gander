@@ -9,20 +9,29 @@
 
 ## Parser registry
 
-The user defines `parsing::parsers`. Each variant names one token syntax:
+`parsing::parsers` is a compile-time enum in which each variant names one token
+syntax. Gander's default parser set is `import gander.defaults;`:
+
+```goose
+import gander.defaults;
+```
+
+That module imports `parsers/flag.goose`, `parsers/option.goose`,
+`parsers/positional.goose`, `parsers/sentinel.goose`, and `validators.goose`,
+and defines the default `parsing::parsers` enum:
 
 ```goose
 enum parsing::parsers {
     flag,
     option,
     positional,
-    sentinel,
+    sentinel { marker: const u8[:] },
 }
 ```
 
-Gander's default argument files provide `flag`, `option`, `positional`, and
-`sentinel`. Add a variant to use an argument file; remove a default variant only
-if nothing references it.
+A program with custom variants defines its own `parsing::parsers` enum and
+imports the individual parser files it uses plus `gander.validators`, instead
+of importing `gander.defaults` (whose enum cannot be extended).
 
 ### `parsing::parser` overload
 
@@ -36,8 +45,8 @@ fn parsing::parser(
 ) -> gander::ParserResult
 ```
 
-The first parameter is the variant value, so a variant may carry fixed-size
-metadata. The second is the declared argument. The third is the parser context.
+The first parameter is the variant value, so a variant may carry metadata. The
+second is the declared argument. The third is the parser context.
 Dispatch is flat: the core expands `parsing::parsers` with `const for` and calls
 the matching overload. Parsers never call one another as fallbacks.
 
@@ -122,8 +131,9 @@ command with no arguments.
 ### `arguments(args)`
 
 Builds a declaration-order `Argument[:]` from `Argument` declarations. It
-rejects duplicate names and copies names, descriptions, and defaults into pooled
-storage. Declaration order also sets positional order.
+rejects duplicate names and copies names, descriptions, defaults, and text
+parser payload fields into pooled storage. Declaration order also sets
+positional order.
 
 ### `positional<T>(name, desc?)`
 
@@ -153,14 +163,17 @@ Creates an optional trailing argument. When `marker` appears, it and every
 remaining token are captured as one value. Because the parser consumes the rest
 of the token list, no subcommand can be selected after the marker.
 
+- `sentinel` stores its marker in its `marker: const u8[:]` variant payload;
+  the declaration helper populates it.
 - The marker must not be empty.
-- `--`, `-h`, and `--help` are reserved and cannot be sentinel markers.
+- `-h` and `--help` are reserved and cannot be sentinel markers.
 - `ctx.getSource(name)` distinguishes an absent capture (`default`) from a
   commandline one.
-- `sentinelTokens(text)` decodes the captured value into `const u8[:][>..]`.
-  An absent capture decodes to an empty token list.
-- The marker is stored in the argument's opaque default text; read sentinel
-  values through `sentinelTokens`.
+- Read the raw text with `ctx.getArg<const u8[:]>(name)` and decode it with
+  `sentinelTokens(text)`, or use
+  `let tokens, valid = sentinelTokens(ctx.getArg<const u8[:]>(name));`.
+  Captured tokens decode directly; an absent capture decodes to an empty token
+  list. Malformed stored text reports `false`.
 
 ### `Argument`
 
@@ -171,17 +184,18 @@ The declaration record returned by the helpers:
 | `name` | `const u8[:]` | Argument name. |
 | `desc` | `const u8[:]` | Help description. |
 | `kind` | `parsing::parsers` | Parser variant. |
-| `validation` | `ValidationKind` | Validation category: `text`, `boolean`, `integer`, or `custom`. |
 | `defaultText` | `const u8[:]` | Rendered default text. |
 | `required` | `bool` | Whether validation requires the argument. |
 
 ### `makeRequiredArgument<T>(name, kind, desc?)`
 
-The public constructor used by argument files for a required argument.
+The public constructor used by argument files for a required argument. Pass a
+`parsing::parsers` variant value directly.
 
 ### `makeDefaultArgument<T>(name, kind, value, desc?)`
 
 The public constructor used by argument files for an argument with a default.
+Pass a `parsing::parsers` variant value directly.
 
 ## Exec context
 
@@ -234,8 +248,9 @@ when the name is unknown or unset, or when the recorded text cannot be converted
 to `T`; in a single-value context the first result is returned. A custom default
 is stored through its text form with `validation::repr`, so define
 `fn validation::repr(value: T) -> u8[>..]` when the default should parse back
-predictably. Unknown names do not abort: `getArg` returns `default<T>(), false`
-and `getSource` returns `gander::ArgumentSource.unset`.
+predictably. Unknown names do not abort: `getArg` returns a default `T` and
+`false`, and `getSource` returns `gander::ArgumentSource.unset`. Decode a sentinel
+argument with `sentinelTokens(ctx.getArg<const u8[:]>(name))`.
 
 ### Validation hooks
 

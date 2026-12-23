@@ -50,20 +50,12 @@ The only requirement is Goose v2026.5 or later.
 
 ## Quick start
 
-Create a Goose program that imports Gander, defines the parser variants the CLI
-uses, and describes the command tree with enums:
+Create a Goose program that imports Gander and its default argument set, and
+describes the command tree with enums:
 
 ```goose
 import gander from "https://github.com/ShuklArnav/Gander@latest";
-
-// Add the default Gander parsers you want. `flag`, `option`, `positional`, and
-// `sentinel` are supplied by Gander's default argument files.
-enum parsing::parsers {
-    flag,
-    option,
-    positional,
-    sentinel,
-}
+import gander.defaults;
 
 enum CLI {
     hello {
@@ -100,29 +92,38 @@ order also sets positional order.
 
 ## Parser registry
 
-The user owns `parsing::parsers`. Each variant names a syntax that an argument
-can use. Gander's default argument files provide `flag`, `option`, `positional`,
-and `sentinel`, so a CLI that uses only the defaults declares those four
-variants.
+The registry is compile-time and owned by the program. Each variant names a
+syntax that an argument can use. `import gander.defaults;` supplies the default
+`parsing::parsers` enum with `flag`, `option`, `positional`, and `sentinel`,
+together with their implementations and value conversions. The `sentinel`
+variant carries its marker in its payload.
 
-An extension library adds a variant and a matching `parsing::parser` overload:
+An extension library adds a variant and a matching `parsing::parser` overload.
+A custom parser set imports the argument files it needs and defines its own
+`parsing::parsers` enum instead of importing `gander.defaults`:
 
 ```goose
+import gander.parsers.flag;
+import gander.parsers.option;
+import gander.parsers.positional;
+import gander.parsers.sentinel;
+import gander.validators;
+
 enum parsing::parsers {
     flag,
     option,
     positional,
-    sentinel,
+    sentinel { marker: const u8[:] },
     windowsFlag,
 }
 
 fn windowsFlag(name: const u8[:], desc: const u8[:] = "") -> Argument {
-    gander::makeDefaultArgument<bool>(
+    return gander::makeDefaultArgument<bool>(
         name,
         parsing::parsers.windowsFlag,
         false,
         desc,
-    )
+    );
 }
 
 fn parsing::parser(
@@ -255,7 +256,8 @@ for required values, and the `positional<T>(name, value, desc?)` and
 three-argument form so it is not read as a description:
 `positional<const u8[:]>("name", "world", "")`. `flag(name, desc?)` declares a
 boolean flag that defaults to `false`. `sentinel(name, marker, desc?)` captures
-its marker and every token after it.
+its marker and every token after it. Decode a sentinel value with
+`let tokens, valid = sentinelTokens(ctx.getArg<const u8[:]>("args"));`.
 
 Read command values with `ctx.getArg<T>(name)` and their origin with
 `ctx.getSource(name)`, which returns `gander::ArgumentSource.commandline`,
@@ -349,21 +351,22 @@ tree and stops command callbacks.
 
 ```text
 gander.goose        Public package entry point
+defaults.goose      Default parsing::parsers enum, parser imports, and conversions
+validators.goose    Default conversions for built-in value types
+parsers/
+    flag.goose       Boolean flag declaration and parser
+    option.goose     Value option declaration and parser
+    positional.goose Positional declaration and parser
+    sentinel.goose   Trailing capture declaration and parser
 src/
     init.goose      Namespace bootstrap and public reexports
     model.goose     Core types, pools, and command links
     arguments.goose Argument declarations and text conversion
     context.goose   Parser/exec contexts, value access, and lifecycle
-    defaults.goose  Default conversions for built-in value types
     commands.goose  Command-tree construction from enum reflection
     parser.goose    Parser dispatch, single-pass token loop, and validation
     help.goose      Help formatting
     run.goose       Argument resolution, dispatch, and run overloads
-    parsers/
-        flag.goose       Boolean flag declaration and parser
-        option.goose     Value option declaration and parser
-        positional.goose Positional declaration and parser
-        sentinel.goose   Trailing capture declaration and parser
 test/
     test.goose       Command construction and dispatch example
     parse.goose      Parser, root option, and validation example

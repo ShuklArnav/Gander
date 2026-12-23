@@ -16,13 +16,12 @@ recursive fn list(command: Command, depth: i64, out: u8[>..]&) {
     }
     for argument in command._arguments {
         out.push_n(' ', (depth + 1) * 4);
-        if argument.kind == parsing::parsers.positional {
-            let name: u8[>..] = argument.name;
-            name.to_upper();
-            format(out, name, "    ", argument.desc, "\n");
-        } else {
-            format(out, "--", argument.name, "    ", argument.desc, "\n");
-        }
+        format(
+            out,
+            "(", getArgumentTypeName(argument.kind), ") ",
+            argument.name, "    ",
+            argument.desc, "\n",
+        );
     }
 }
 

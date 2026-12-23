@@ -87,8 +87,10 @@ Inside the `run` callback:
 
 ```goose
 fn exec(_: CLI.run, ctx: ExecContext&) {
+    let tokens, valid = sentinelTokens(ctx.getArg<const u8[:]>("args"));
+    assert(valid);
     if ctx.getSource("args") == gander::ArgumentSource.commandline {
-        for token in gander::sentinelTokens(ctx.getArg<const u8[:]>("args")) {
+        for token in tokens {
             print(token);
         }
     }
@@ -97,9 +99,12 @@ fn exec(_: CLI.run, ctx: ExecContext&) {
 
 The sentinel parser consumes the marker and every remaining token. Because no
 tokens remain, no child command can be selected after the marker. The capture is
-optional; an absent marker reports `gander::ArgumentSource.default` and decodes
-through `sentinelTokens` to an empty token list. The marker must be non-empty
-and cannot be `--`, `-h`, or `--help`.
+optional; an absent marker reports `gander::ArgumentSource.default` and uses
+empty default text, which `sentinelTokens` decodes to an empty token list. The
+marker must be non-empty and cannot be `-h` or `--help`. Declare the sentinel
+variant with its marker payload: `sentinel { marker: const u8[:] }`.
+Import `gander.defaults` for the default parser set, or import the individual
+`gander.parsers.*` files and define a custom `parsing::parsers` enum.
 
 ## Argument forms
 
@@ -143,7 +148,7 @@ default uses the three-argument form so it is not read as a description.
 The built-in value types are `const u8[:]`, `bool`, and `i64`. Boolean options
 accept `true` or `false`. `ctx.getSource(name)` reports whether a value came from
 the command line or a default, including when a value has a default. Unknown
-names do not abort: `getArg` returns `default<T>(), false` and `getSource`
+names do not abort: `getArg` returns a default `T` and `false`, and `getSource`
 returns `gander::ArgumentSource.unset`. `getArg` returns `T, bool`, where the trailing
 `bool` is false when the name is unknown or unset, or when stored text cannot be
 converted; in a single-value context the first result is returned. Built-in text

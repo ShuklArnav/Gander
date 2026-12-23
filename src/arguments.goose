@@ -14,6 +14,7 @@ var argumentListPool = slice_pool<Argument> {};
 var argumentTextStorage: u8[>..] = [];
 
 fn persistArgumentText(value: const u8[:]) -> const u8[:] {
+    if value == "" { return ""; }
     let start = argumentTextStorage.len;
     argumentTextStorage.append(value);
     argumentTextStorage[start..]
@@ -52,6 +53,24 @@ fn makeDefaultArgument<T>(
     }
 }
 
+// Copy parser payload text into persistent storage so declarations do not
+// borrow caller-owned text.
+fn persistParserKind(kind: parsing::parsers) -> parsing::parsers {
+    match kind {
+        const for <NAME, VARIANT> in variants<parsing::parsers> {
+            VARIANT value => VARIANT {
+                const for <PROP, ACCESSOR, TYPE> in fields<VARIANT> {
+                    const if same<TYPE, const u8[:]> {
+                        ACCESSOR: persistArgumentText(value.ACCESSOR),
+                    } else {
+                        ACCESSOR: value.ACCESSOR,
+                    },
+                },
+            },
+        },
+    }
+}
+
 // Build an argument list from declarations. Declaration order is preserved and
 // also defines positional order. Names are checked for duplicates, and the text
 // is copied into pooled storage so the list stays valid.
@@ -67,12 +86,13 @@ fn arguments(args: Argument[:]) -> Argument[:] {
         let name = persistArgumentText(input.name);
         let desc = persistArgumentText(input.desc);
         let defaultText = persistArgumentText(input.defaultText);
+        let kind = persistParserKind(input.kind);
         items[i] = Argument {
             name,
             desc,
             defaultText,
             input.required,
-            input.kind,
+            kind,
         };
     }
     items

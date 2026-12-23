@@ -13,14 +13,12 @@ fn make(
     desc:      const u8[:],
 ) -> Command& {
     commandpool.alloc_ref(Command {
-        name:         name,
-        shortdesc:    shortdesc,
-        desc:         desc,
-        _id:          commandpool.items.len,
-        _commands:    commands.alloc_slice(0),
-        _arguments:   argumentPool.alloc_slice(0),
-        _positionals: indexPool.alloc_slice(0),
-        _options:     indexPool.alloc_slice(0),
+        name:       name,
+        shortdesc:  shortdesc,
+        desc:       desc,
+        _id:        commandpool.items.len,
+        _commands:  commands.alloc_slice(0),
+        _arguments: argumentPool.alloc_slice(0),
     })
 }
 
@@ -116,13 +114,9 @@ fn addArguments(command: Command&, args: Argument[:]) {
         seen.insert(existing.name, true);
     }
 
-    var positionalCount = 0;
     for argument in args {
         if !seen.insert(argument.name, true) {
             abort("argument names must be unique");
-        }
-        if argument.kind == parsing::parsers.positional {
-            positionalCount += 1;
         }
     }
 
@@ -131,29 +125,8 @@ fn addArguments(command: Command&, args: Argument[:]) {
         command._arguments,
         firstArgument + args.len,
     );
-    let firstPositional = command._positionals.len;
-    command._positionals = indexPool.realloc_slice(
-        command._positionals,
-        firstPositional + positionalCount,
-    );
-    let firstOption = command._options.len;
-    command._options = indexPool.realloc_slice(
-        command._options,
-        firstOption + args.len - positionalCount,
-    );
 
-    var positionalIndex = firstPositional;
-    var optionIndex = firstOption;
     for i in 0..args.len {
-        let argument = args[i];
-        let index = firstArgument + i;
-        command._arguments[index] = argument;
-        if argument.kind == parsing::parsers.positional {
-            command._positionals[positionalIndex] = index;
-            positionalIndex += 1;
-        } else {
-            command._options[optionIndex] = index;
-            optionIndex += 1;
-        }
+        command._arguments[firstArgument + i] = args[i];
     }
 }
