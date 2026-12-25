@@ -38,6 +38,8 @@ Gander is an extremely thin wrapper with out-of-the-box-like defaults.
 - Dispatch through typed `exec` overloads that receive an `ExecContext&`.
 - Read command values with `getArg<T>` and their origin with `getSource`; reach
   root values through the parent context chain.
+- Run nested commands synchronously with the same `run<T>` entry point, with
+  isolated context, arguments, and stop state per invocation.
 - Declare required or defaulted text, integer, and boolean arguments.
 - Convert custom argument types with a `validation::parse` overload or an
   explicit conversion function.
@@ -195,6 +197,15 @@ handler can inspect `ctx.error` or `ctx.helpRequested` and call `gander::stop()`
 itself. `stop()` does not abort the callback that calls it; use
 `gander::shouldStop()` when later code in the same root callback should be
 skipped. Call `gander::exit(code)` when a callback should end the process.
+
+A callback can run another command synchronously by calling
+`gander::run<T>(root, args)` with the root command read from `ctx.root` and an
+explicit argument list. A nested invocation has its own context, arguments, and
+stop state; the caller's `ctx` and stop flag are restored when it returns.
+Callbacks that contain nested runs must follow Goose's recursion rules:
+declare them `recursive fn` with explicit signatures, and keep no growable,
+variable-size, or other non-fixed locals or temporaries live across the nested
+call. See [Nested invocations](docs/building-a-cli.md#nested-invocations).
 
 If dispatch is not stopped, Gander calls the selected command callbacks in
 root-to-leaf order. A selected group command is called even when no child
@@ -374,6 +385,7 @@ test/
     custom.goose     Custom argument type and conversion example
     registry.goose   Custom parser variant example
     lifecycle.goose  Stop, error, and help lifecycle example
+    nested.goose     Synchronous nested invocation example
     sentinel.goose   Trailing capture example
 ```
 

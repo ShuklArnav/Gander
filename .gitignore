@@ -16,6 +16,3 @@ out/
 *.suo
 .DS_Store
 Thumbs.db
-
-# Temporarily
-bench/

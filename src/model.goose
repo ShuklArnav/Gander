@@ -29,21 +29,22 @@ struct Command {
     shortdesc:  const u8[:],
     desc:       const u8[:],
     _id:        i64,
-    _commands:  CommandLink[:],
+    _commands:  CommandLink?[:],
     _arguments: Argument[:],
 }
 
-// Compact reference stored inside a command's child list.
-type CommandLink = Command&<u32 in commandpool.items>?;
+// Compact pool-relative reference to a command. Reads are anchored at
+// `commandpool.items`, so a link remains valid when copied out of its holder.
+type CommandLink = Command&<u32 in commandpool.items>;
 
 // A pool where new `Command`s are allocated.
 var commandpool = slot_pool<Command> {};
 // A pool where all child-command slices live.
-var commands = slice_pool<CommandLink> {};
+var commands = slice_pool<CommandLink?> {};
 // A pool where all command argument slices live.
 var argumentPool = slice_pool<Argument> {};
 
-fn sameCommand(a: Command?, b: Command?) -> bool {
+fn sameCommand(a: CommandLink?, b: CommandLink?) -> bool {
     if a && b { return a == b; }
     false
 }
