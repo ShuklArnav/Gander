@@ -1,0 +1,29 @@
+[project]
+name = "pkg"
+version = "0.1.0"
+description = "A local package-manager simulator. No network, no host changes."
+readme = "README.md"
+authors = [
+    { name = "Arnav Shukla", email = "arnavshukla@tuta.io" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "click>=8.5.1",
+    "packaging>=26.4",
+]
+
+[project.scripts]
+pkg = "pkg:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
