@@ -17,5 +17,16 @@ out/
 .DS_Store
 Thumbs.db
 
-# Temporarily
-bench/
+# Python build artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Rust build artifacts
+/bench/target/
+
+# Goose tool config
+.omp/
