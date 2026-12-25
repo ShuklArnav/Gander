@@ -66,7 +66,7 @@ Passed as `ctx: ParserContext&` to a parser.
 | Field or function | Meaning |
 | --- | --- |
 | `ctx.session` | The active parse session. |
-| `ctx.command` | The current command being parsed. |
+| `ctx.command` | Nullable pool-relative `CommandLink?` to the current command being parsed. |
 | `ctx.index` | Index of the current token in `ctx.session.tokens`. |
 | `ctx.optionsEnabled` | False after the core-level `--`. |
 | `ctx.token()` | The current token. |
@@ -204,10 +204,10 @@ context frame describes one command in the selected chain.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `root` | `Command?` | The root command. |
-| `command` | `Command?` | This frame's command. |
-| `helpCommand` | `Command?` | Command that requested help, or `null`. |
-| `errorCommand` | `Command?` | Command that produced the error, or `null`. |
+| `root` | `CommandLink?` | The root command. |
+| `command` | `CommandLink?` | This frame's command. |
+| `helpCommand` | `CommandLink?` | Command that requested help, or `null`. |
+| `errorCommand` | `CommandLink?` | Command that produced the error, or `null`. |
 | `parent` | `ExecContext?` | Parent command frame, or `null` at the root. |
 | `arguments` | `dictionary<ArgumentKey, const u8[:]>&` | Invocation argument text store. |
 | `sources` | `dictionary<ArgumentKey, ArgumentSource>&` | Invocation argument source store. |
@@ -218,6 +218,8 @@ The root callback's frame has `parent = null` and reads the root command's own
 arguments with `getArg`/`getSource`. A child command reads its own arguments the
 same way and reaches ancestor arguments through `ctx.parent` or
 `ctx.findRoot()`. A parent option placed after a subcommand is still not parsed.
+Command fields are nullable pool-relative `CommandLink?` values; narrow them
+with a `guard`, `if`, or `assert` before dereferencing.
 
 ### Argument sources
 

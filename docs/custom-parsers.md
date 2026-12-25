@@ -137,9 +137,9 @@ stay valid after the parser returns; the `sentinel` file uses this for captured
 token lists.
 
 `ctx.session` exposes the underlying token list, selected commands, and recorded
-values for advanced parsers. `ctx.command` is the current command. Named
-parsers run before child selection and positionals; positional parsers run after
-child selection fails.
+values for advanced parsers. `ctx.command` is a nullable pool-relative
+`CommandLink?` to the current command. Named parsers run before child selection
+and positionals; positional parsers run after child selection fails.
 
 ## Metadata
 

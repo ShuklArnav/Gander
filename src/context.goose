@@ -18,7 +18,7 @@ enum ParserResult {
 /*****************/
 
 struct ParsedValue {
-    command: Command?,
+    command: CommandLink?,
     name:    const u8[:],
     text:    const u8[:],
 }
@@ -27,22 +27,24 @@ struct ParsedValue {
 // command chain, and every recorded value. It is a local value in `run` and
 // `parse`, not global state.
 root struct ParseSession {
-    tokens:        const u8[:][>..] = [],
-    selected:      Command?[>..]    = [],
-    values:        ParsedValue[>..] = [],
-    text:          u8[>..]          = [],
-    errorBuffer:   u8[>..]          = [],
-    errorText:     const u8[:]      = "",
-    errorCommand:  Command?         = null,
-    helpRequested: bool             = false,
-    helpCommand:   Command?         = null,
+    tokens:        const u8[:][>..]  = [],
+    selected:      CommandLink?[>..] = [],
+    values:        ParsedValue[>..]  = [],
+    text:          u8[>..]           = [],
+    errorBuffer:   u8[>..]           = [],
+    errorText:     const u8[:]       = "",
+    errorCommand:  CommandLink?      = null,
+    helpRequested: bool              = false,
+    helpCommand:   CommandLink?      = null,
 }
 
 // The context passed to a `parsing::parser` overload. `index` points at the
-// current token and is advanced by the parser.
+// current token and is advanced by the parser. `command` is a pool-relative
+// link to the active command; structural changes must go through `record`,
+// `fail`, or `requestHelp`.
 struct ParserContext {
     session: ParseSession&,
-    command: Command&,
+    command: CommandLink?,
     index:   i64,
 }
 
@@ -79,12 +81,13 @@ root struct ExecState {
 
 // The context passed to the root callback and to command callbacks. Each frame
 // describes one command in the selected chain; `parent` walks toward the root,
-// and `findRoot` reaches the root frame.
+// and `findRoot` reaches the root frame. Command fields are `CommandLink?`s so
+// they remain anchored at `commandpool.items` when read from the frame.
 struct ExecContext {
-    root:          Command?,
-    command:       Command?     = null,
-    helpCommand:   Command?     = null,
-    errorCommand:  Command?     = null,
+    root:          CommandLink?,
+    command:       CommandLink? = null,
+    helpCommand:   CommandLink? = null,
+    errorCommand:  CommandLink? = null,
     parent:        ExecContext? = null,
     arguments:     dictionary<ArgumentKey, const u8[:]>&,
     sources:       dictionary<ArgumentKey, ArgumentSource>&,
@@ -113,22 +116,28 @@ fn advance(ctx: ParserContext&, count: i64 = 1) {
 }
 
 fn record(ctx: ParserContext&, name: const u8[:], value: const u8[:]) {
-    let link: Command? = ctx.command;
-    ctx.session.values.push(ParsedValue { command: link, name: name, text: value });
+    ctx.session.values.push(ParsedValue {
+        command: ctx.command,
+        name:    name,
+        text:    value,
+    });
 }
 
 fn fail(ctx: ParserContext&, message: const u8[:]) {
-    setParseError(ctx.session, ctx.command, message);
+    let command = ctx.command;
+    assert(command);
+    setParseError(ctx.session, command, message);
 }
 
 fn fail(ctx: ParserContext&, message: const u8[:], detail: const u8[:]) {
-    setParseError(ctx.session, ctx.command, message, detail);
+    let command = ctx.command;
+    assert(command);
+    setParseError(ctx.session, command, message, detail);
 }
 
 fn requestHelp(ctx: ParserContext&) {
     ctx.session.helpRequested = true;
-    let link: Command? = ctx.command;
-    ctx.session.helpCommand .= link;
+    ctx.session.helpCommand .= ctx.command;
 }
 
 /*******************/

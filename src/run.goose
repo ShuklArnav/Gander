@@ -9,8 +9,7 @@ namespace gander;
 fn fillArgumentEntries(state: ExecState&, session: ParseSession&) {
     for link in session.selected {
         assert(link);
-        for i in 0..link._arguments.len {
-            let argument = link._arguments[i];
+        for &argument, i in link._arguments {
             if argument.required { continue; }
             let key = ArgumentKey { command: link._id, index: i };
             state.arguments.insert(key, argument.defaultText);
@@ -36,7 +35,7 @@ fn fillArgumentEntries(state: ExecState&, session: ParseSession&) {
 recursive fn dispatchChild<T>(
     _:       T&,
     state:   ExecState&,
-    root:    Command&,
+    root:    CommandLink,
     session: ParseSession&,
     index:   i64,
     parent:  ExecContext?,
@@ -47,7 +46,7 @@ recursive fn dispatchChild<T>(
 // Dispatch the commands recorded by the parser, in root-to-leaf order.
 recursive fn dispatch<T>(
     state:   ExecState&,
-    root:    Command&,
+    root:    CommandLink,
     session: ParseSession&,
     index:   i64,
     parent:  ExecContext?,
@@ -62,8 +61,8 @@ recursive fn dispatch<T>(
     const for <NAME, VARIANT> in variants<T> {
         if command.name == NAME {
             let variant = VARIANT { .. };
-            let rootLink:    Command? = root;
-            let commandLink: Command? = command;
+            let rootLink:    CommandLink? .= root;
+            let commandLink: CommandLink? .= command;
             let ctx .= state.frames.push(ExecContext {
                 root:          rootLink,
                 command:       commandLink,
@@ -126,7 +125,7 @@ fn defaultHandleHelp(ctx: ExecContext&) {
 /* Running             */
 /***********************/
 
-fn runParsed<T>(root: Command&, source) {
+fn runParsed<T>(root: CommandLink, source) {
     resetDispatch();
 
     var session = ParseSession { .. };
@@ -144,7 +143,7 @@ fn runParsed<T>(root: Command&, source) {
     var state = ExecState { .. };
     fillArgumentEntries(state, session);
 
-    let rootLink: Command? = root;
+    let rootLink: CommandLink? .= root;
     let rootContext .= state.frames.push(ExecContext {
         root:          rootLink,
         command:       rootLink,
@@ -168,11 +167,11 @@ fn runParsed<T>(root: Command&, source) {
 }
 
 // Run using the default parser and process arguments.
-fn run<T>(command: Command&) {
+fn run<T>(command: CommandLink) {
     runParsed<T>(command, args());
 }
 
 // Run using the default parser and an explicit argument list.
-fn run<T>(command: Command&, source) {
+fn run<T>(command: CommandLink, source) {
     runParsed<T>(command, source);
 }
