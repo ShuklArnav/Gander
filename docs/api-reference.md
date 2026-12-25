@@ -209,8 +209,6 @@ context frame describes one command in the selected chain.
 | `helpCommand` | `CommandLink?` | Command that requested help, or `null`. |
 | `errorCommand` | `CommandLink?` | Command that produced the error, or `null`. |
 | `parent` | `ExecContext?` | Parent command frame, or `null` at the root. |
-| `arguments` | `dictionary<ArgumentKey, const u8[:]>&` | Invocation argument text store. |
-| `sources` | `dictionary<ArgumentKey, ArgumentSource>&` | Invocation argument source store. |
 | `error` | `const u8[:]` | Singular parse or validation error, or `""`. |
 | `helpRequested` | `bool` | Whether help was requested. |
 
@@ -219,7 +217,11 @@ arguments with `getArg`/`getSource`. A child command reads its own arguments the
 same way and reaches ancestor arguments through `ctx.parent` or
 `ctx.findRoot()`. A parent option placed after a subcommand is still not parsed.
 Command fields are nullable pool-relative `CommandLink?` values; narrow them
-with a `guard`, `if`, or `assert` before dereferencing.
+with a `guard`, `if`, or `assert` before dereferencing. Argument values and
+sources live in runtime-owned per-invocation storage; `ExecContext` carries only
+the invocation id used to locate them. Frames and shared runtime storage remain
+valid while a nested invocation runs, so `ctx` and its `root`/`command` links can
+still be used after a nested `run` returns.
 
 ### Argument sources
 
@@ -282,7 +284,9 @@ help and calls `stop()`.
 
 Stops further command callbacks for the current invocation. Gander never calls
 this implicitly. `stop()` does not abort the callback that called it; use
-`shouldStop()` when later code in the same callback should be skipped.
+`shouldStop()` when later code in the same callback should be skipped. Stop
+state is isolated per invocation: a nested `run` starts with a fresh stop flag,
+and the caller's flag is restored when the nested invocation returns.
 
 ### `shouldStop()`
 
@@ -305,7 +309,14 @@ dispatches command callbacks unless stopped.
 
 ### `run<T>(command, args)`
 
-Runs the default parser with an explicit argument list.
+Runs the default parser with an explicit argument list. Calls are synchronous
+and reentrant: a callback may call `gander::run<T>(root, args)` to dispatch a
+nested invocation immediately before continuing. Pass the root command obtained
+from `ctx.root` and an explicit argument list. The nested invocation parses into
+its own context frames and arguments, runs with its own stop flag, and cleans up
+before returning. See
+[Nested invocations](building-a-cli.md#nested-invocations) for the Goose
+recursion rules that apply to callbacks containing nested runs.
 
 ### `parse(command, args)`
 

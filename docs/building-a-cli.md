@@ -185,6 +185,35 @@ fn exec(_: CLI.serve, ctx: ExecContext&) {
 later in the same callback should be skipped. `gander::exit(code)` ends the
 process. Gander never prints, stops, or exits on its own.
 
+## Nested invocations
+
+Callbacks can run another command synchronously with `gander::run<T>`. Read the
+root command from `ctx.root`, guard the nullable link, and pass an explicit
+argument list:
+
+```goose
+recursive fn exec(_: CLI.serve, ctx: ExecContext&) {
+    let root = ctx.root;
+    assert(root);
+    gander::run<CLI>(root, ["my-tool", "serve", "--verbose"]);
+    // The caller's context, arguments, and stop state are intact here.
+}
+```
+
+A nested `run` parses into fresh invocation state, runs its own callbacks, and
+then restores the caller's active invocation and stop flag. `stop()` inside a
+nested invocation affects only that invocation. The caller's `ctx` and its
+`root` and `command` links remain valid after the nested call returns. Invoke
+nested runs with an explicit argument list; do not rely on the process-argument
+overload inside callbacks.
+
+Nested runs use the same `run<T>` entry point, so callbacks that invoke them
+participate in Goose's recursion rules. Mark such callbacks `recursive fn` with
+an explicit signature, and keep no growable, variable-size, or other non-fixed
+locals or temporaries live across the nested `run`. Store long-lived callback
+state in globals or fixed-size values. This also holds for mutually recursive
+callback chains.
+
 ## Trailing arguments
 
 `sentinel(name, marker, desc?)` captures its marker and every remaining token:
