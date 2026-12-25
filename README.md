@@ -1,5 +1,7 @@
 # Gander
 
+[![Goose Package Index](https://safdafang.github.io/goose-index/badges/shuklarnav-gander.svg)](https://safdafang.github.io/goose-index/p/shuklarnav-gander/)
+
 Gander is a small CLI library for the [Goose](https://github.com/aardappel/goose)
 programming language. It builds a command tree from Goose enums and dispatches
 matching `exec` overloads for the root command and selected subcommands.
