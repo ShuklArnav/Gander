@@ -1,0 +1,101 @@
+{
+  "packages": [
+    {
+      "name": "alpha",
+      "version": "1.0.0",
+      "description": "Alpha core utilities"
+    },
+    {
+      "name": "alpha",
+      "version": "1.1.0",
+      "description": "Alpha core utilities"
+    },
+    {
+      "name": "alpha",
+      "version": "2.0.0-beta.1",
+      "description": "Alpha core utilities prerelease"
+    },
+    {
+      "name": "alpha",
+      "version": "2.0.0",
+      "description": "Alpha core utilities (major rewrite)"
+    },
+    {
+      "name": "beta",
+      "version": "1.0.0",
+      "description": "Beta builds on alpha",
+      "dependencies": {
+        "alpha": ">=1.0.0,<2.0.0"
+      }
+    },
+    {
+      "name": "gamma",
+      "version": "1.0.0",
+      "description": "Gamma needs alpha and suggests delta",
+      "dependencies": {
+        "alpha": ">=1.0.0,<2.0.0"
+      },
+      "optional-dependencies": {
+        "delta": ">=1.0.0"
+      }
+    },
+    {
+      "name": "delta",
+      "version": "1.2.0",
+      "description": "Delta utilities"
+    },
+    {
+      "name": "café",
+      "version": "1.0.0",
+      "description": "Package with a Unicode name"
+    },
+    {
+      "name": "needs-new",
+      "version": "1.0.0",
+      "description": "Needs the alpha 2 line",
+      "dependencies": {
+        "alpha": ">=2.0.0"
+      }
+    },
+    {
+      "name": "clash-a",
+      "version": "1.0.0",
+      "description": "Wants alpha 1",
+      "dependencies": {
+        "alpha": ">=1.0.0,<2.0.0"
+      }
+    },
+    {
+      "name": "clash-b",
+      "version": "1.0.0",
+      "description": "Wants alpha 2",
+      "dependencies": {
+        "alpha": ">=2.0.0"
+      }
+    },
+    {
+      "name": "ring-a",
+      "version": "1.0.0",
+      "description": "Cycle part one",
+      "dependencies": {
+        "ring-b": "*"
+      }
+    },
+    {
+      "name": "ring-b",
+      "version": "1.0.0",
+      "description": "Cycle part two",
+      "dependencies": {
+        "ring-a": "*"
+      }
+    },
+    {
+      "name": "wants-ghost",
+      "version": "1.0.0",
+      "description": "Depends on a missing package",
+      "dependencies": {
+        "ghost": ">=1.0.0"
+      }
+    }
+  ]
+}

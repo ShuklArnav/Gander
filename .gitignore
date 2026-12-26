@@ -25,8 +25,9 @@ __pycache__/
 .venv/
 venv/
 
-# Rust build artifacts
-/bench/target/
+# Bench build artifacts
+bench/target/
+bench/pkg
 
 # Goose tool config
 .omp/
