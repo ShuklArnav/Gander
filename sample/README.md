@@ -29,6 +29,7 @@ groups in different files and directories.
   command callbacks.
 - A root `flag` read through the parent context chain.
 - Flag and value options, including both `--name value` and `--name=value`.
+- Command and argument aliases, including short flags such as `-o` and `-a`.
 - Required positional arguments with names and help descriptions.
 - Trailing sentinel capture stored as a marker payload and decoded with
   `sentinelTokens`.

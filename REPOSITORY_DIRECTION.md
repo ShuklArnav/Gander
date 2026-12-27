@@ -79,11 +79,14 @@ machinery as composable, public Goose code.
    `defaults.goose` imports them and defines the default `parsing::parsers`
    enum.
 
-   `Argument` carries `name`, `desc`, `defaultText`, `required`, and `kind`.
-   Variant payloads can carry metadata, including text fields; `arguments()`
-   persists `const u8[:]` payload fields into pooled declaration storage. The
-   sentinel marker is stored in its variant payload rather than in the
-   argument's default text.
+   `Argument` carries `names`, `desc`, `defaultText`, `required`, and `kind`.
+   `names[0]` is canonical and later entries are aliases; built-in named
+   arguments accept multiple names, while positional and sentinel arguments use
+   one. `Command.names` likewise holds the variant name first followed by any
+   aliases from the variant's `aliases` field. Variant payloads can carry
+   metadata, including text fields; `arguments()` persists `const u8[:]` payload
+   fields into pooled declaration storage. The sentinel marker is stored in its
+   variant payload rather than in the argument's default text.
 
 8. **`validation::*` is conversion and validation.**
    Parsing uses the schema directly. `validation::parse(text, _: T) -> T, bool`
@@ -144,7 +147,7 @@ for each token after argv[0]:
         `-h` / `--help` requests help
         try the current command's named parsers in declaration order
         unknown option-like token is an error
-        a matching child name may select the child
+        a matching child name or alias may select the child
     try the next positional parser
     otherwise record an error
 ```
@@ -163,8 +166,8 @@ This model resolves the subcommand-splitting problem naturally:
 ### Command selection policy
 
 Child selection happens only when the current command has no required positional
-arguments left to fill. A matching child name wins over remaining optional
-positionals, but not over a required positional.
+arguments left to fill. A matching child name or alias wins over remaining
+optional positionals, but not over a required positional.
 
 After the child is selected, only the child's schema is active. Global
 arguments remain readable through context but are no longer parsed.

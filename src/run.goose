@@ -159,7 +159,7 @@ recursive fn dispatch<T>(
     assert(command);
 
     const for <NAME, VARIANT> in variants<T> {
-        if command.name == NAME {
+        if command.names[0] == NAME {
             let variant = VARIANT { .. };
             let frameIndex = pushContext(command, parentIndex);
             let ctx .= runtime.frames[frameIndex];

@@ -18,7 +18,7 @@ fn hashOption(
     desc: const u8[:] = "",
 ) -> Argument {
     return gander::makeRequiredArgument<const u8[:]>(
-        name,
+        [name],
         parsing::parsers.hashOption { marker: '#' },
         desc,
     );
@@ -33,15 +33,15 @@ fn parsing::parser(
     if current.len < 2 || current[0] != kind.marker {
         return gander::ParserResult.noMatch;
     }
-    if current[1..] != argument.name {
+    if current[1..] != argument.names[0] {
         return gander::ParserResult.noMatch;
     }
     if !ctx.has(1) {
-        ctx.fail("Missing value for #", argument.name);
+        ctx.fail("Missing value for #", argument.names[0]);
         return gander::ParserResult.failed;
     }
 
-    ctx.record(argument.name, ctx.peek(1));
+    ctx.record(argument.names[0], ctx.peek(1));
     ctx.advance(2);
     gander::ParserResult.matched
 }

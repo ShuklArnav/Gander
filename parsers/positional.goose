@@ -3,7 +3,11 @@ fn positional<T>(
     name: const u8[:],
     desc: const u8[:] = "",
 ) -> gander::Argument {
-    gander::makeRequiredArgument<T>(name, parsing::parsers.positional, desc)
+    gander::makeRequiredArgument<T>(
+        [name],
+        parsing::parsers.positional,
+        desc,
+    )
 }
 
 // A positional argument with a default. Add `positional` to
@@ -14,7 +18,7 @@ fn positional<T>(
     desc:  const u8[:] = "",
 ) -> gander::Argument {
     gander::makeDefaultArgument<T>(
-        name,
+        [name],
         parsing::parsers.positional,
         value,
         desc,
@@ -26,7 +30,7 @@ fn parsing::parser(
     argument: gander::Argument,
     ctx:      gander::ParserContext&,
 ) -> gander::ParserResult {
-    ctx.record(argument.name, ctx.token());
+    ctx.record(argument.names[0], ctx.token());
     ctx.advance();
     gander::ParserResult.matched
 }

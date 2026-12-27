@@ -42,7 +42,7 @@ that constructs its variant value directly and passes it to
 // v2
 fn hashOption(name: const u8[:], desc: const u8[:] = "") -> Argument {
     return gander::makeRequiredArgument<const u8[:]>(
-        name,
+        [name],
         parsing::parsers.hashOption { marker: '#' },
         desc,
     );
@@ -51,6 +51,17 @@ fn hashOption(name: const u8[:], desc: const u8[:] = "") -> Argument {
 
 The variant decides whether the core treats an argument as positional or named:
 `parsing::parsers.positional` is positional, all other variants are named.
+
+`Argument.name` is now `Argument.names`, a list with the canonical name first
+and any aliases after it. Pass a name list to `makeRequiredArgument` and
+`makeDefaultArgument`; a single-name helper passes `[name]`. A parser must match
+every entry in `argument.names` and record values under the canonical
+`argument.names[0]`. Handlers continue to read and check sources by the canonical
+name.
+
+Command aliases are declared per variant with an `aliases` field, for example
+`const aliases: const u8[:][..4] = ["s", "srv"]`. The variant name remains
+canonical.
 
 ## Replace the whole-argv custom parser
 
