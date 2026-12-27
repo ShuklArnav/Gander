@@ -18,7 +18,7 @@ enum ParserResult {
 /*****************/
 
 struct ParsedValue {
-    command: Command?,
+    command: CommandLink?,
     name:    const u8[:],
     text:    const u8[:],
 }
@@ -27,22 +27,24 @@ struct ParsedValue {
 // command chain, and every recorded value. It is a local value in `run` and
 // `parse`, not global state.
 root struct ParseSession {
-    tokens:        const u8[:][>..] = [],
-    selected:      Command?[>..]    = [],
-    values:        ParsedValue[>..] = [],
-    text:          u8[>..]          = [],
-    errorBuffer:   u8[>..]          = [],
-    errorText:     const u8[:]      = "",
-    errorCommand:  Command?         = null,
-    helpRequested: bool             = false,
-    helpCommand:   Command?         = null,
+    tokens:        const u8[:][>..]  = [],
+    selected:      CommandLink?[>..] = [],
+    values:        ParsedValue[>..]  = [],
+    text:          u8[>..]           = [],
+    errorBuffer:   u8[>..]           = [],
+    errorText:     const u8[:]       = "",
+    errorCommand:  CommandLink?      = null,
+    helpRequested: bool              = false,
+    helpCommand:   CommandLink?      = null,
 }
 
 // The context passed to a `parsing::parser` overload. `index` points at the
-// current token and is advanced by the parser.
+// current token and is advanced by the parser. `command` is a pool-relative
+// link to the active command; structural changes must go through `record`,
+// `fail`, or `requestHelp`.
 struct ParserContext {
     session: ParseSession&,
-    command: Command&,
+    command: CommandLink?,
     index:   i64,
 }
 
@@ -57,40 +59,75 @@ enum ArgumentSource {
     default,
 }
 
-// Key for one declared argument within a command. Command ids are unique for
-// the lifetime of a CLI; argument indices follow declaration order.
+// Span into the runtime's append-only text arena. Argument values are stored
+// as spans so `getArg` returns slices rooted at that grow-only arena rather
+// than at the dictionary's grow-shrink slot storage.
+struct TextSpan {
+    start: i64,
+    len:   i64,
+}
+
+// Key for one declared argument within a command. Invocation ids are unique
+// for the process lifetime; command ids are unique for the lifetime of a CLI;
+// argument indices follow declaration order.
 struct ArgumentKey {
-    command: i64,
-    index:   i64,
+    invocation: i64,
+    command:    i64,
+    index:      i64,
 }
 
 fn hash(key: ArgumentKey) -> u64 {
-    hash_combine(::hash(key.command), ::hash(key.index))
+    hash_combine(
+        hash_combine(::hash(key.invocation), ::hash(key.command)),
+        ::hash(key.index),
+    )
 }
 
-// Invocation-owned storage for every selected command's arguments and
-// sources. Context frames hold fixed-size views into this state so the
-// recursive dispatcher can keep parent references alive without copying maps.
-root struct ExecState {
-    frames:    ExecContext[>..]                        = [],
-    arguments: dictionary<ArgumentKey, const u8[:]>    = dictionary<ArgumentKey, const u8[:]> {},
-    sources:   dictionary<ArgumentKey, ArgumentSource> = dictionary<ArgumentKey, ArgumentSource> {},
+// One invocation. Invocation records live in the runtime's append-only
+// invocation list; the active invocation index is the top of the logical
+// invocation stack. `selected` points into the runtime's selection storage.
+struct Invocation {
+    root:          CommandLink,
+    selected:      CommandLink?[:],
+    helpCommand:   CommandLink?,
+    errorCommand:  CommandLink?,
+    error:         const u8[:],
+    helpRequested: bool,
+    stopped:       bool,
+}
+
+// Process-wide dispatch arena. A nested `run` appends a fresh invocation
+// record, makes it active, and restores the caller's active index when it
+// finishes. Context frames and the arenas are append-only so references handed
+// to callbacks stay valid across nested calls; argument entries are removed
+// when an invocation finishes while invocation ids remain unique.
+root struct Runtime {
+    invocations:      Invocation[>..]                         = [],
+    activeInvocation: i64                                     = -1,
+    frames:           ExecContext[>..]                        = [],
+    arguments:        dictionary<ArgumentKey, TextSpan>       = dictionary<ArgumentKey, TextSpan> {},
+    sources:          dictionary<ArgumentKey, ArgumentSource> = dictionary<ArgumentKey, ArgumentSource> {},
+    selectedStorage:  CommandLink?[>..]                       = [],
+    text:             u8[>..]                                 = [],
+    processArgs:      const u8[:][>..]                        = [],
 }
 
 // The context passed to the root callback and to command callbacks. Each frame
 // describes one command in the selected chain; `parent` walks toward the root,
-// and `findRoot` reaches the root frame.
+// and `findRoot` reaches the root frame. Command fields are `CommandLink?`s so
+// they remain anchored at `commandpool.items` when read from the frame.
 struct ExecContext {
-    root:          Command?,
-    command:       Command?     = null,
-    helpCommand:   Command?     = null,
-    errorCommand:  Command?     = null,
+    _invocation:   i64,
+    root:          CommandLink?,
+    command:       CommandLink? = null,
+    helpCommand:   CommandLink? = null,
+    errorCommand:  CommandLink? = null,
     parent:        ExecContext? = null,
-    arguments:     dictionary<ArgumentKey, const u8[:]>&,
-    sources:       dictionary<ArgumentKey, ArgumentSource>&,
-    error:         const u8[:] = "",
-    helpRequested: bool        = false,
+    error:         const u8[:]  = "",
+    helpRequested: bool         = false,
 }
+
+var runtime = Runtime { .. };
 
 /*********************/
 /* Parser operations */
@@ -113,22 +150,28 @@ fn advance(ctx: ParserContext&, count: i64 = 1) {
 }
 
 fn record(ctx: ParserContext&, name: const u8[:], value: const u8[:]) {
-    let link: Command? = ctx.command;
-    ctx.session.values.push(ParsedValue { command: link, name: name, text: value });
+    ctx.session.values.push(ParsedValue {
+        command: ctx.command,
+        name:    name,
+        text:    value,
+    });
 }
 
 fn fail(ctx: ParserContext&, message: const u8[:]) {
-    setParseError(ctx.session, ctx.command, message);
+    let command = ctx.command;
+    assert(command);
+    setParseError(ctx.session, command, message);
 }
 
 fn fail(ctx: ParserContext&, message: const u8[:], detail: const u8[:]) {
-    setParseError(ctx.session, ctx.command, message, detail);
+    let command = ctx.command;
+    assert(command);
+    setParseError(ctx.session, command, message, detail);
 }
 
 fn requestHelp(ctx: ParserContext&) {
     ctx.session.helpRequested = true;
-    let link: Command? = ctx.command;
-    ctx.session.helpCommand .= link;
+    ctx.session.helpCommand .= ctx.command;
 }
 
 /*******************/
@@ -164,12 +207,16 @@ fn getArg<T, F>(
         let value, ok = F("", ArgumentDefault<T> { .. }.value);
         return value, false;
     }
-    let value = get(ctx.arguments, ArgumentKey { command._id, index });
-    guard value else {
+    let span = get(runtime.arguments, ArgumentKey {
+        invocation: ctx._invocation,
+        command:    command._id,
+        index:      index,
+    });
+    guard span else {
         let value, ok = F("", ArgumentDefault<T> { .. }.value);
         return value, false;
     }
-    return F(value, ArgumentDefault<T> { .. }.value)
+    return F(runtime.text[span.start..span.start + span.len], ArgumentDefault<T> { .. }.value)
 }
 
 // Report where the argument value for this command frame came from. An
@@ -179,7 +226,11 @@ fn getSource(ctx: ExecContext&, name: const u8[:]) -> ArgumentSource {
     guard command else { return ArgumentSource.unset; }
     let index = findArgumentIndex(command, name);
     if index < 0 { return ArgumentSource.unset; }
-    let source = get(ctx.sources, ArgumentKey { command._id, index });
+    let source = get(runtime.sources, ArgumentKey {
+        invocation: ctx._invocation,
+        command:    command._id,
+        index:      index,
+    });
     guard source else { return ArgumentSource.unset; }
     return source;
 }
@@ -198,22 +249,16 @@ fn findRoot(ctx: ExecContext&) -> ExecContext& {
 /* Dispatch lifecycle */
 /**********************/
 
-// Set before the root callback runs and checked after every callback. Gander
-// never sets this implicitly; a handler or one of Gander's default handlers
-// calls `stop`.
-var dispatchStopped = false;
-
-fn resetDispatch() {
-    dispatchStopped = false;
-}
-
-// Stop command callbacks for this invocation.
+// Stop command callbacks for the active invocation. Gander never sets this
+// implicitly; a handler or one of Gander's default handlers calls `stop`.
 fn stop() {
-    dispatchStopped = true;
+    if runtime.activeInvocation < 0 { return; }
+    runtime.invocations[runtime.activeInvocation].stopped = true;
 }
 
 fn shouldStop() -> bool {
-    dispatchStopped
+    if runtime.activeInvocation < 0 { return false; }
+    runtime.invocations[runtime.activeInvocation].stopped
 }
 
 // End the process. Callbacks use `gander::exit` when they want process exit;

@@ -21,6 +21,7 @@ import .run;
 
 type Argument = gander::Argument;
 type ArgumentSource = gander::ArgumentSource;
+type CommandLink = gander::CommandLink;
 type ExecContext = gander::ExecContext;
 type ParserContext = gander::ParserContext;
 type ParserResult = gander::ParserResult;

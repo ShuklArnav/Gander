@@ -71,7 +71,7 @@ Passed as `ctx: ParserContext&` to a parser.
 | Field or function | Meaning |
 | --- | --- |
 | `ctx.session` | The active parse session. |
-| `ctx.command` | The current command being parsed. |
+| `ctx.command` | Nullable pool-relative `CommandLink?` to the current command being parsed. |
 | `ctx.index` | Index of the current token in `ctx.session.tokens`. |
 | `ctx.optionsEnabled` | False after the core-level `--`. |
 | `ctx.token()` | The current token. |
@@ -250,13 +250,11 @@ context frame describes one command in the selected chain.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `root` | `Command?` | The root command. |
-| `command` | `Command?` | This frame's command. |
-| `helpCommand` | `Command?` | Command that requested help, or `null`. |
-| `errorCommand` | `Command?` | Command that produced the error, or `null`. |
+| `root` | `CommandLink?` | The root command. |
+| `command` | `CommandLink?` | This frame's command. |
+| `helpCommand` | `CommandLink?` | Command that requested help, or `null`. |
+| `errorCommand` | `CommandLink?` | Command that produced the error, or `null`. |
 | `parent` | `ExecContext?` | Parent command frame, or `null` at the root. |
-| `arguments` | `dictionary<ArgumentKey, const u8[:]>&` | Invocation argument text store. |
-| `sources` | `dictionary<ArgumentKey, ArgumentSource>&` | Invocation argument source store. |
 | `error` | `const u8[:]` | Singular parse or validation error, or `""`. |
 | `helpRequested` | `bool` | Whether help was requested. |
 
@@ -267,6 +265,12 @@ same way and reaches ancestor arguments through `ctx.parent` or
 `getArg` and `getSource` look up arguments by their canonical (first) name only:
 using an alias reports unknown/unset, even though the parser accepts aliases on
 the command line and stores the value under the canonical name.
+Command fields are nullable pool-relative `CommandLink?` values; narrow them
+with a `guard`, `if`, or `assert` before dereferencing. Argument values and
+sources live in runtime-owned per-invocation storage; `ExecContext` carries only
+the invocation id used to locate them. Frames and shared runtime storage remain
+valid while a nested invocation runs, so `ctx` and its `root`/`command` links can
+still be used after a nested `run` returns.
 
 ### Argument sources
 
@@ -329,7 +333,9 @@ help and calls `stop()`.
 
 Stops further command callbacks for the current invocation. Gander never calls
 this implicitly. `stop()` does not abort the callback that called it; use
-`shouldStop()` when later code in the same callback should be skipped.
+`shouldStop()` when later code in the same callback should be skipped. Stop
+state is isolated per invocation: a nested `run` starts with a fresh stop flag,
+and the caller's flag is restored when the nested invocation returns.
 
 ### `shouldStop()`
 
@@ -352,7 +358,14 @@ dispatches command callbacks unless stopped.
 
 ### `run<T>(command, args)`
 
-Runs the default parser with an explicit argument list.
+Runs the default parser with an explicit argument list. Calls are synchronous
+and reentrant: a callback may call `gander::run<T>(root, args)` to dispatch a
+nested invocation immediately before continuing. Pass the root command obtained
+from `ctx.root` and an explicit argument list. The nested invocation parses into
+its own context frames and arguments, runs with its own stop flag, and cleans up
+before returning. See
+[Nested invocations](building-a-cli.md#nested-invocations) for the Goose
+recursion rules that apply to callbacks containing nested runs.
 
 ### `parse(command, args)`
 

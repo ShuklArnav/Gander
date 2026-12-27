@@ -70,7 +70,7 @@ fn CLI<T>(
 
 // Add a sub-`Command` to a `Command`.
 fn command(
-    command:   Command&,
+    command:   CommandLink,
     name:      const u8[:],
     shortdesc: const u8[:]    = "",
     desc:      const u8[:]    = "",
@@ -80,7 +80,7 @@ fn command(
     names.push(name);
     names.append(aliases);
     let child .= make(names[..], shortdesc, desc);
-    appendCommand(command, child);
+    appendCommand(commandpool.items[command._id], child);
     child
 }
 
@@ -93,7 +93,6 @@ fn appendCommand(command: Command&, child: Command&) {
             }
         }
     }
-
     let index = command._commands.len;
     command._commands = commands.realloc_slice(command._commands, index + 1);
     command._commands[index] .= child;
@@ -101,11 +100,11 @@ fn appendCommand(command: Command&, child: Command&) {
 
 // Recursively create sub-`Command`s from a nested enum type. The value
 // carries the nested enum type so no third `fields` binding is needed.
-fn addCommands<T>(command: Command&, _: T&) {
+fn addCommands<T>(command: CommandLink, _: T&) {
     command.command<T>();
 }
 
-recursive fn command<T>(com: Command&) -> Command& {
+recursive fn command<T>(com: CommandLink) -> Command& {
     const for <NAME, VARIANT> in variants<T> {
         var variant = VARIANT { .. };
 
@@ -144,7 +143,7 @@ recursive fn command<T>(com: Command&) -> Command& {
 /* Argument attachment     */
 /***************************/
 
-fn addArguments(command: Command&, args: Argument[:]) {
+fn addArguments(command: CommandLink, args: Argument[:]) {
     var seen = dictionary<const u8[:], bool> {};
     for existing in command._arguments {
         for name in existing.names {
