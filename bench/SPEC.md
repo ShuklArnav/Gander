@@ -32,27 +32,22 @@ All data is stored beneath a **data directory** in JSON files. All writes are at
 ---
 ## 2. Version Specification
 ### 2.1 Version Format
-Versions MUST conform to the **Semantic Versioning 2.0.0** specification with the following additions:
-```
-version   = major "." minor "." patch ["-" prerelease] ["+" build]
-major     = digit+
-minor     = digit+
-patch     = digit+
-prerelease = ident ["." ident]*
-build     = ident ["." ident]*
-ident     = alphanumeric | "-"
-```
+Versions MUST conform to **Semantic Versioning 2.0.0**, including its rules forbidding leading zeroes in numeric version and prerelease identifiers. Version strings are ASCII-only and at most 256 characters (Section 5.2).
+
 **Examples**: `1.0.0`, `1.2.3-alpha`, `2.0.0-beta.1+build.123`
 ### 2.2 Version Constraints
-Constraints MUST use the following grammar (subset of both PEP 440 and semver):
+Constraints use the following pkg-specific grammar, drawing on PEP 440 and semver spellings. The matching rules below are normative for `pkg`:
 ```
-constraint = "*" / simple / compound
+constraint = "*" / "" / simple / compound
 simple     = operator version
-compound   = simple (" "," simple)*
+compound   = simple (separator simple)*
+separator  = [whitespace] "," [whitespace]
 operator   = "=" / "==" / "!=" / ">=" / "<=" / ">" / "<"
+whitespace = (" " / "\t")+
 ```
+`*` and the empty string each stand alone and mean any version, including prereleases. Compound constraints use commas; whitespace is allowed only around commas. The caret operator `^` is **not** part of this specification.
+
 **Semantics**:
-- `*` or `""` (empty string) = any version (universal match)
 - `=1.2.3` or `==1.2.3` = exactly version 1.2.3
 - `!=1.2.3` = any version except 1.2.3
 - `>=1.2.3` = version 1.2.3 or higher
@@ -60,12 +55,14 @@ operator   = "=" / "==" / "!=" / ">=" / "<=" / ">" / "<"
 - `>1.2.3` = any version strictly higher than 1.2.3
 - `<1.2.3` = any version strictly lower than 1.2.3
 - `>=1.0.0,<2.0.0` = version 1.x (compatible with 1.0.0)
-**Operator precedence**: All operators have equal precedence and are evaluated left-to-right. A version must satisfy ALL constraints in a compound constraint.
-**Pre-release versions**:
-- Pre-release versions are considered lower than their release counterparts
-- `1.0.0-alpha < 1.0.0-beta < 1.0.0`
-- `>=1.0.0` does NOT match `1.0.0-alpha`
-- `>=1.0.0-alpha` DOES match `1.0.0`
+
+**Compound constraints**: All comparators are combined with AND. A version must satisfy every comparator; there is no left-to-right override.
+
+**Pre-release versions and build metadata**:
+- SemVer precedence is used: `1.0.0-alpha < 1.0.0-beta < 1.0.0`.
+- Build metadata does not affect precedence or constraint matching.
+- For ordering operators (`>`, `>=`, `<`, `<=`), a prerelease candidate is eligible only when the comparator's version also contains a prerelease identifier. Thus `>=1.0.0` and `<1.0.0` do NOT match `1.0.0-alpha`, while `>=1.0.0-alpha` DOES match `1.0.0`.
+- Exact and inequality operators use ordinary SemVer equality; `*` and the empty constraint match prereleases.
 **Note**: Implementations MUST use a version comparison library that supports Semantic Versioning 2.0.0. Recommended libraries:
 - Python: `semver` package (NOT `packaging`)
 - Rust: `semver` crate
@@ -100,7 +97,7 @@ Each repository is a directory containing an `index.json` file:
       "description": "Human-readable description",
       "dependencies": {
         "base": ">=1.0.0,<2.0.0",
-        "libc": "^1.0.0"
+        "libc": ">=1.0.0"
       },
       "optional-dependencies": {
         "extra": ">=1.0.0"
@@ -130,9 +127,9 @@ Each repository is a directory containing an `index.json` file:
 **Fields**:
 - `repositories` (required): Object mapping repository name to absolute filesystem path
   - Keys: Repository name, validated per Section 5.1
-  - Values: Absolute path string (implementation-defined format for the platform)
+  - Values: Absolute path string, stored with forward slashes (`/`) on all platforms
 **Ordering**: Repository registration order is NOT preserved in this format. Implementations MUST use **sorted name order** when processing repositories (sorted by repository name, ascending).
-**Validation**: All repository names MUST be valid per Section 5.1. All paths MUST be absolute and existing directories.
+**Validation**: All repository names MUST be valid per Section 5.1. All paths MUST be absolute. A registered path may be stale (its directory or index is missing or invalid); this is a `pkg doctor` finding rather than a JSON schema error. `repo add` requires a valid existing repository.
 ### 4.3 Installed State (`installed.json`)
 ```json
 {
@@ -142,7 +139,7 @@ Each repository is a directory containing an `index.json` file:
       "repo": "main",
       "dependencies": {
         "base": ">=1.0.0,<2.0.0",
-        "libc": "^1.0.0"
+        "libc": ">=1.0.0"
       },
       "optional-dependencies": {
         "extra": ">=1.0.0"
@@ -154,10 +151,10 @@ Each repository is a directory containing an `index.json` file:
 **Fields**:
 - `packages` (required): Object mapping installed package name to its state
   - `version` (required): Installed version string
-  - `repo` (required): Name of the repository from which this package was installed
-  - `dependencies` (required): Object mapping dependency name to the version constraint that was in effect when this package was installed. MUST match the dependencies from the package manifest.
+  - `repo` (required): Name of the repository from which this package was installed. It MUST be a valid repository name, but it need not still be registered; see Sections 6.2 and 6.10.
+  - `dependencies` (required): Object mapping dependency name to the version constraint that was in effect when this package was installed. MUST match the manifest dependencies at install time, not necessarily a later changed manifest.
   - `optional-dependencies` (required): Object mapping optional dependency name to its version constraint. May be empty `{}`.
-**Validation**: All package names MUST be valid per Section 5.1. The `repo` MUST reference a registered repository. All version constraints MUST be valid per Section 2.2.
+**Validation**: All package names and repository names MUST be valid per Section 5.1. All version constraints MUST be valid per Section 2.2. A repository reference that is no longer registered remains structurally valid but is reported by `pkg doctor`.
 ### 4.4 Configuration (`config.json`)
 ```json
 {
@@ -165,29 +162,33 @@ Each repository is a directory containing an `index.json` file:
   "default_repo": "main"
 }
 ```
-**Fields**: All fields are optional. Unknown fields MUST be preserved (round-trip safe).
+**Fields**: All fields are optional. Unknown fields with valid keys MUST be preserved (round-trip safe).
 **Defined keys**:
-- `auto_cascade` (boolean as string): If `"true"`, `remove` behaves as if `--cascade` was given. Default: `"false"`
+- `auto_cascade` (boolean as string): If `"true"`, `remove` behaves as if `--cascade` was given. Default behavior when absent: `"false"`.
 - `default_repo` (string): If set, restricts search/install/update to this repository only. Default: not set (all repositories)
 **Validation**:
 - Config keys MUST match `^[a-z][a-z0-9_-]*$` (lowercase alphanumeric, hyphens, underscores)
 - Config values MUST be strings
-- Boolean values are represented as `"true"` or `"false"` strings
+- When present, `auto_cascade` MUST be stored as exactly `"true"` or `"false"`. `config set` accepts those values case-insensitively and stores the canonical lowercase form; other values are configuration errors.
+- `default_repo`, when nonempty, MUST be a valid repository name. If it is not registered, search/install/update fail with not found.
+- Unknown keys MAY contain arbitrary strings and MUST be preserved.
+
+**Defaults versus stored values**: Defaults describe behavior, not synthesized stored values. `config get` reports `"not set"` for an absent key, including `auto_cascade`; `remove` treats an absent `auto_cascade` as `"false"`.
 ---
 ## 5. Validation Rules
 ### 5.1 Package and Repository Names
 Names MUST satisfy all of the following:
 1. **Length**: 1 to 128 characters (inclusive)
-2. **First character**: Unicode letter (Lu, Ll, Lt, Lm, Lo) or Unicode digit (Nd)
-3. **Subsequent characters**: Unicode letter, Unicode digit, or one of: `.` (period), `-` (hyphen), `_` (underscore)
+2. **First character**: Unicode letter (`\p{L}`) or Unicode number (`\p{N}`)
+3. **Subsequent characters**: Unicode letter, Unicode number, or one of: `.` (period), `-` (hyphen), `_` (underscore)
 4. **Reserved names**: The following names are reserved and MUST NOT be used: `""`, `"."`, `".."`, `"pkg"`, `"root"`, `"admin"`
 **Regex** (informative, not normative):
 ```
-^[\p{L}\p{N}][\p{L}\p{N}.-_]{0,127}$
+^[\p{L}\p{N}][\p{L}\p{N}._-]{0,127}$
 ```
 ### 5.2 Version Strings
 Version strings MUST:
-1. Conform to the grammar in Section 2.1
+1. Conform to Semantic Versioning 2.0.0 as defined in Section 2.1
 2. Contain only ASCII characters (for simplicity in benchmarking)
 3. Not exceed 256 characters
 ### 5.3 Version Constraints
@@ -199,10 +200,10 @@ Constraint strings MUST:
 Config keys MUST match: `^[a-z][a-z0-9_-]*$`
 ---
 ## 6. Commands
-### 6.1 `repo add <NAME> <PATH> [--name NAME]`
+### 6.1 `repo add <PATH>... [--name NAME]`
 Register one or more local repositories.
 **Arguments**:
-- `PATH` (required, positional): Absolute or relative path to a directory containing `index.json`. If relative, resolved against the current working directory.
+- `PATH` (required, positional, repeatable): Absolute or relative path to a directory containing `index.json`. If relative, resolved against the current working directory.
 - `--name NAME` (optional): Explicit repository name. If not provided, the directory's basename is used.
 **Behavior**:
 - Validate that the directory exists
@@ -232,9 +233,9 @@ Search for packages by name or description.
 - `--repo NAME` (optional, repeatable): Restrict search to specific repositories. If not provided, search all registered repositories.
 **Behavior**:
 - Search both package names and descriptions
-- Match is case-insensitive substring match
+- Match is case-insensitive substring match, independently against the name and description; do not concatenate them
 - If `--repo` is provided, only search the specified repositories
-- If no repositories are registered, return no matches (not an error)
+- If no repositories are registered, return no matches (not an error), unless `default_repo` names an unregistered repository as described in Section 4.4
 - Results are sorted by package name, then by version (newest first)
 **Output**:
 - One line per matching package: `<name> <version> - <description> (<repo>)`
@@ -243,7 +244,9 @@ Search for packages by name or description.
 Install one or more packages, resolving and installing required dependencies.
 **Arguments**:
 - `NAME` (required, positional, repeatable): Package names to install
-- `--version VERSION` (optional): Pin to an exact version. Only valid when installing a single package.
+- `--version VERSION` (optional): Pin to an exact version. Only valid when installing a single package. This option is local to `install`; it is not the global pkg-version flag. Use `-V` before a subcommand for the pkg version.
+
+The install option `--version` is context-sensitive: it is valid only after the `install` subcommand. Before a subcommand, `--version` shows the pkg version as described in Section 7.1.
 **Behavior**:
 - Resolve all dependencies greedily (no backtracking)
 - Install required dependencies automatically
@@ -269,7 +272,7 @@ Remove installed packages.
 **Behavior**:
 - If `auto_cascade` config is `"true"`, behave as if `--cascade` was given
 - Check if any installed package depends on the targets
-- If `--cascade` is NOT given and there are dependents, fail with exit code 11 (conflict)
+- If `--cascade` is NOT given and there are dependents, fail with exit code 10 (conflict)
 - If `--cascade` IS given, remove dependents first (depth-first, sorted by name)
 - All removals are atomic
 **Output**:
@@ -280,16 +283,17 @@ Update installed packages to their newest available versions.
 - `NAME` (optional, positional, repeatable): Specific packages to update. If not provided, update all installed packages.
 **Behavior**:
 - For each package (or all installed packages):
-  - Find the newest version that satisfies all constraints from installed dependents
-  - If a newer version exists and satisfies all constraints, upgrade it
-  - If no newer version exists, report "up to date"
-  - If no version satisfies constraints, report "no compatible version available" and fail
+  - If the package is not offered by any selected repository, report "no compatible version available" and fail.
+  - Otherwise, find the newest version that satisfies all constraints from installed dependents.
+  - If a newer version exists and satisfies all constraints, upgrade it.
+  - If no newer version exists and the installed version satisfies those constraints, report "up to date".
+  - If versions exist but none satisfies those constraints, report "no compatible version available" and fail.
 - Verify that the operation does not break any installed package (see Section 10.3)
 - All updates are atomic
 **Output**:
 - For each updated package: "Updated <name> <from> -> <to>"
 - For each up-to-date package: "<name> is up to date"
-- If no updates available: "nothing to update"
+- If there are no updated packages and no up-to-date packages to report: "nothing to update"
 ### 6.8 `info <NAME>` (alias: `show`)
 Show metadata for a package (installed or available).
 **Arguments**:
@@ -319,25 +323,27 @@ Manage configuration.
   - `"not set"` if the key does not exist
 `config set <KEY> <VALUE>`: Set a configuration key.
 - Output: "Set <key> = <value>"
-- Validate the key per Section 5.4
+- Validate the key per Section 5.4 and defined values per Section 4.4
 `config unset <KEY>`: Remove a configuration key.
 - Output: "Unset <key>" if the key existed, or "<key> was already unset" if it didn't
+
+For an absent key, `config get` prints `not set` and `config unset` prints the already-unset message; both exit 0. They do not use exit code 3.
 ### 6.10 `doctor [--fix]` (alias: `health`)
 Diagnose the data directory, configuration, repositories, and installed state.
 **Arguments**:
 - `--fix` (optional): Apply conservative fixes
 **Checks** (in order):
 1. Data directory exists
-2. All state files are valid JSON (or missing/empty)
+2. All data-directory state files are valid JSON (or missing/empty)
 3. `config.json` contains valid configuration
 4. `repositories.json` references existing directories with valid `index.json`
 5. All package manifests in all repositories are valid
 6. All installed packages reference valid repositories
 7. No dependency cycles in installed state
-8. All installed dependencies are themselves installed
+8. All required installed dependencies are themselves installed and satisfy their recorded constraints
 **--fix behavior**:
 - Create the data directory if it doesn't exist
-- Reset malformed `config.json` to `{}`
+- Reset a `config.json` that is not valid JSON to `{}`; a well-formed but semantically invalid config remains an issue
 - Unregister repositories whose directory or `index.json` is missing/invalid
 - Does NOT delete or modify `installed.json`
 - Does NOT delete any files outside the data directory
@@ -348,7 +354,7 @@ Diagnose the data directory, configuration, repositories, and installed state.
 ---
 ## 7. Command-Line Interface
 ### 7.1 Global Flags
-All global flags can be placed **before** or **after** the subcommand:
+All global flags can be placed **before** or **after** the subcommand, except the pkg-version flags. The pkg-version flags (`--version` and `-V`) are accepted only before a subcommand and show the pkg version. After `install`, `--version VERSION` is the local pin option defined in Section 6.5; `-V` is not an install pin.
 | Flag | Short | Description |
 |------|-------|-------------|
 | `--data-dir <PATH>` | - | Override data directory |
@@ -356,7 +362,7 @@ All global flags can be placed **before** or **after** the subcommand:
 | `--verbose` | `-v` | Print diagnostics to stderr |
 | `--dry-run` | - | Preview operation, no state changes |
 | `--help` | `-h` | Show help |
-| `--version` | `-V` | Show version |
+| `--version` | `-V` | Show pkg version before a subcommand; see the exception above |
 ### 7.2 Abbreviation Matching
 Abbreviation matching is **disabled**. Commands and options must be specified in full.
 If an unknown command or option is given and a similar valid one exists, suggest it:
@@ -384,7 +390,7 @@ If an unknown command or option is given and a similar valid one exists, suggest
 |------|------|-------------|
 | 0 | Success | Command completed successfully |
 | 2 | Usage Error | Invalid command/option/argument, bad CLI usage |
-| 3 | Not Found | Package/repository/config key not found |
+| 3 | Not Found | Package or repository not found |
 | 10 | Conflict | Unsatisfiable constraints, dependency cycles, remove blocked |
 | 11 | Conflict (Install) | Version conflict during install |
 | 12 | Missing Dependency | Required dependency not available in any repository |
@@ -414,8 +420,8 @@ When `--json` is used and an error occurs, stdout MUST contain exactly one JSON 
 ```json
 {
   "error": {
-    "code": 10,
-    "type": "package_not_found",
+    "code": 3,
+    "type": "not_found",
     "message": "package 'alpha' was not found in any repository",
     "hint": "add a repository that provides 'alpha', then re-run the install"
   }
@@ -426,6 +432,10 @@ When `--json` is used and an error occurs, stdout MUST contain exactly one JSON 
 - `type` (required): Error type (string, lowercase with underscores)
 - `message` (required): Human-readable error message
 - `hint` (optional): Suggestion for resolving the error
+
+The `type` value MUST be exactly one of the types in Section 9.1; command-specific labels are not additional JSON error types.
+
+The unhealthy `doctor` report defined in Section 6.10 is an exception: it emits its diagnostic JSON document and exits 20 without an error object.
 ---
 ## 10. Resolution Algorithm
 ### 10.1 Core Principles
@@ -438,10 +448,10 @@ When `--json` is used and an error occurs, stdout MUST contain exactly one JSON 
 2. For each requirement, traverse its dependency tree:
    a. For a package with constraints, find all candidates from all repositories
    b. Filter candidates by all accumulated constraints
-   c. Select the newest version from the first repository (sorted by repo name, then version desc)
-   d. If no candidate satisfies all constraints, fail with `version_conflict`
+   c. Select the newest version satisfying all accumulated constraints, using the version ordering in Section 12. If the same (name, version) is offered by multiple repositories, use the repository whose name is lexicographically smallest.
+   d. If no candidates exist, fail with `not_found` for a root request or `missing_dependency` for a dependency. If candidates exist but none satisfies all constraints, fail with `conflict` (a version-conflict error)
    e. Recursively resolve the selected package's dependencies
-3. Detect cycles: If a package appears in the current resolution path, fail with `dependency_cycle`
+3. Detect cycles: If a package appears in the current resolution path, fail with `conflict` (a dependency-cycle error)
 ### 10.3 Verification Against Installed State
 After resolution, before writing any state:
 1. For each package being upgraded/downgraded/removed (the "changed" set):
@@ -475,7 +485,7 @@ When `--json` is specified:
   "repositories": [
     {"name": "main", "path": "/path/to/main"}
   ],
-  "packages": [...]
+  "packages": []
 }
 ```
 ### 11.3 Verbose Output
@@ -483,7 +493,7 @@ When `--verbose` is specified:
 - Diagnostic messages are printed to stderr
 - Format: `[verbose] <message>`
 - Diagnostics MUST include: data directory path, resolution decisions, file writes
-- Diagnostics MUST NOT be printed when `--json` is used (unless also `--verbose`)
+- Diagnostics MUST go to stderr. When `--json` is used without `--verbose`, no diagnostics are printed.
 ### 11.4 Dry-Run Output
 When `--dry-run` is specified:
 - Prefix action messages with "Would " (e.g., "Would install alpha 1.0.0")
@@ -492,9 +502,9 @@ When `--dry-run` is specified:
 ---
 ## 12. Deterministic Behavior
 All operations MUST be deterministic:
-1. **Sorting**: All lists MUST be sorted consistently:
+1. **Sorting**: Output lists MUST be sorted consistently:
    - Package names: ascending lexicographic order
-   - Versions: descending semantic version order (newest first)
+   - Versions: descending semantic version order (newest first); versions with equal precedence are ordered by raw version string ascending as a deterministic tie-breaker
    - Repository names: ascending lexicographic order
    - Config keys: ascending lexicographic order
 2. **No randomness**: No random numbers, UUIDs, or timestamps in output
@@ -525,7 +535,7 @@ This ensures that an interrupted write does not corrupt state.
 ### 13.4 Path Handling
 - All stored paths MUST be absolute
 - Relative paths from CLI MUST be resolved against the current working directory
-- Path separators: Use forward slashes `/` in all contexts (works on all platforms)
+- Stored paths and paths printed by `pkg` commands MUST use forward slashes (`/`) on all platforms. Platform-native separators MAY appear only in operating-system diagnostics.
 ### 13.5 Unicode Handling
 - All text MUST be UTF-8 encoded
 - Package names and descriptions MAY contain Unicode
@@ -623,9 +633,10 @@ This ensures that an interrupted write does not corrupt state.
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
-  "patternProperties": {
-    "^[a-z][a-z0-9_-]*$": {"type": "string"}
-  }
+  "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_-]*$"
+  },
+  "additionalProperties": {"type": "string"}
 }
 ```
 ---
@@ -636,7 +647,7 @@ This ensures that an interrupted write does not corrupt state.
 - Empty installed state
 **Command**: `pkg install alpha`
 **Steps**:
-1. Load repositories: `{"main": "/path/to/main"}`
+1. Load repositories: `{"repositories": {"main": "/path/to/main"}}`
 2. Load repository index: Find `alpha` 1.0.0 in `main`
 3. Resolve: No dependencies, select `alpha` 1.0.0 from `main`
 4. Verify: No installed packages to check
@@ -677,7 +688,7 @@ Installed beta 1.0.0 (from main)
    - Select `beta` 1.0.0 from `main`
    - Require `alpha >=2.0.0`
    - No `alpha` version satisfies `>=2.0.0`
-3. Fail with `version_conflict`
+3. Fail with `conflict` (version conflict)
 **Output**:
 ```
 pkg: error: version conflict for 'alpha': >=2.0.0 (required by beta 1.0.0); available versions: 1.0.0
@@ -695,7 +706,7 @@ pkg: error: version conflict for 'alpha': >=2.0.0 (required by beta 1.0.0); avai
 - [ ] JSON output is valid and pretty-printed
 - [ ] All writes are atomic
 - [ ] All operations are deterministic
-- [ ] Error messages include type, code, message, and hint
+- [ ] Error messages include type, code, and message, plus hint when available
 - [ ] `--json` and `--verbose` work correctly together
 - [ ] `--dry-run` produces correct output without side effects
 - [ ] All CLI aliases work
