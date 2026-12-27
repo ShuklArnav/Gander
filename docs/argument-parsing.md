@@ -17,16 +17,18 @@ skipped. For every later token:
 
 1. If options are enabled and the token is `--`, disable options and continue.
 2. If options are enabled and the token is `-h` or `--help`, request help.
-3. Try the current command's named parsers in declaration order.
+3. Try the current command's named parsers in declaration order. Each parser
+   matches every declared name, including aliases.
 4. If nothing claims a token that begins with `-`, record an unknown-option
    error.
-5. If the token names a child command and selection is allowed, select it.
+5. If the token matches a child command's canonical name or alias and selection
+   is allowed, select that child command.
 6. Fill the next positional with its parser.
 7. Otherwise, record an error.
 
 Command selection is allowed only when the current command has no required
 positional arguments left. That preserves the rule that a matching child name
-wins over an optional positional but not over a required one.
+(or alias) wins over an optional positional but not over a required one.
 
 After a child is selected, only the child's schema parses later tokens. Root
 arguments are no longer parsed, so a root option placed after a subcommand is
@@ -61,7 +63,8 @@ child name.
 ## `--` and help
 
 - `--` disables named parsing and child selection. Later tokens are positionals.
-- `-h` and `--help` request help for the current command.
+- `-h` and `--help` request help for the current command. Named arguments cannot
+  declare `h` or `help` as a name or alias.
 - A help request skips validation. The root callback runs with
   `ctx.helpRequested == true`; `defaultHandleHelp` prints help and stops command
   callbacks.
@@ -108,15 +111,38 @@ Import `gander.defaults` for the default parser set, or import the individual
 
 ## Argument forms
 
-- `--verbose` sets a flag.
+- `--verbose` sets a flag; `-v` also sets `verbose` when declared with alias `v`.
 - `--port 8080` sets a value option from the next token.
 - `--port=8080` sets a value option from the same token.
+- Short names and aliases use the same forms: `-p 8080`, `-p=8080`, and any
+  long alias with either a following value or `=value`.
 - `--` ends named parsing; remaining tokens are handled as positionals.
 - `-h` or `--help` requests help for the current command.
 
 Positionals are supplied in declaration order. Options and positionals can be
 interleaved while options are enabled. A value option consumes the next token
 even when it looks like an option.
+
+## Names and aliases
+
+Named arguments, commands, and aliases use bare identifier names, not full token
+spellings. A one-character argument name maps to the short form `-x`; a longer
+name maps to `--name`. The same rule applies to every name in an argument's
+name list, so `flag(["all", "a"])` matches `--all` and `-a`.
+
+The first name in an argument's `names` list is canonical. The parser recognizes
+all names and stores a matched value under the canonical name, so handlers read
+and check sources using the canonical name only. Looking up an alias with
+`getArg` or `getSource` reports unknown/unset. Parsed values, validation errors,
+and the first entry of help output use the canonical name; help then lists the
+aliases. Command variant names are canonical too; extra command aliases match
+the same subcommand and run the same callback.
+
+Validation rejects empty names, names or aliases starting with `-`, duplicate
+names within an argument, duplicate names across a command's arguments, sibling
+command name or alias collisions, and the reserved flag/option names `h` and
+`help`. Command aliases are listed in an enum variant's `aliases` field, for
+example `const aliases: const u8[:][..4] = ["s", "srv"]`.
 
 ## Declaring arguments
 
@@ -125,8 +151,8 @@ enum CLI {
     serve {
         const arguments: Argument[:] = arguments([
             positional<const u8[:]>("input"),
-            option<i64>("port", "Listening port"),
-            flag("verbose"),
+            option<i64>(["port", "p"], "Listening port"),
+            flag(["verbose", "v"]),
         ]),
     },
 }
@@ -142,8 +168,11 @@ Use `positional<T>(name, desc?)` for a required positional and the
 `positional<T>(name, value, desc?)` overload for a positional with a default.
 Use `option<T>(name, desc?)` for a required value option and the
 `option<T>(name, value, desc?)` overload for a value option with a default.
-`flag(name, desc?)` declares a boolean flag that defaults to `false`. A text
-default uses the three-argument form so it is not read as a description.
+`option` also accepts a name list instead of a single name, for both required
+options and options with defaults. `flag(name, desc?)` declares a boolean flag
+that defaults to `false`; `flag(names, desc?)` accepts a name list. Positionals
+and sentinels keep one name. A text default uses the three-argument form so it
+is not read as a description.
 
 The built-in value types are `const u8[:]`, `bool`, and `i64`. Boolean options
 accept `true` or `false`. `ctx.getSource(name)` reports whether a value came from
@@ -192,7 +221,9 @@ fn exec(_: CLI.connect, ctx: ExecContext&) {
 Use `ctx.getArg<Endpoint>("endpoint", parseEndpoint)` when the conversion
 function has another name or lives in a namespace; its signature is also
 `fn(const u8[:], T) -> T, bool`. Custom values are recorded as text and
-converted when the handler reads them. A custom `validation::validate(text, _: T)
+converted when the handler reads them. Custom parsers can inspect
+`argument.names` to accept multiple names, but must record values with the
+canonical `argument.names[0]`. A custom `validation::validate(text, _: T)
 -> bool` overload can provide a separate validity check. A custom default is
 stored through its text form with `repr`, so define
 `fn validation::repr(value: T) -> u8[>..]` when the default should parse back

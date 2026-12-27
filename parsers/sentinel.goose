@@ -22,7 +22,7 @@ fn sentinel(
     }
 
     return gander::makeDefaultArgument<const u8[:]>(
-        name,
+        [name],
         parsing::parsers.sentinel { marker: marker, .. },
         "",
         desc,
@@ -68,7 +68,7 @@ fn parsing::parser(
         ctx.session.text.append(token);
     }
 
-    ctx.record(argument.name, ctx.session.text[start..]);
+    ctx.record(argument.names[0], ctx.session.text[start..]);
     ctx.advance(ctx.session.tokens.len - ctx.index);
     gander::ParserResult.matched
 }

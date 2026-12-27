@@ -43,11 +43,11 @@ Write the declaration helper:
 
 ```goose
 fn hashOption(
-    name: const u8[:],
-    desc: const u8[:] = "",
+    names: const u8[:][:],
+    desc:  const u8[:] = "",
 ) -> Argument {
     return gander::makeRequiredArgument<const u8[:]>(
-        name,
+        names,
         parsing::parsers.hashOption { marker: '#' },
         desc,
     );
@@ -57,10 +57,13 @@ fn hashOption(
 The declaration helper constructs the parser variant value directly and passes
 it to `makeRequiredArgument<T>` or `makeDefaultArgument<T>`, including explicit
 payload fields such as `hashOption { marker: '#' }`. Both constructors are
-public. The parser variant decides whether the core treats an argument as
-positional or named: `parsing::parsers.positional` is positional, all other
-variants are named. The validation category is derived from `T` when the helper
-is expanded.
+public and take an `argument.names` list with the canonical name first. A
+single-name helper passes `[name]`; a helper that supports aliases can accept a
+name list and pass it straight through. A custom helper is responsible for any
+name validation its syntax needs. The parser variant decides whether the core
+treats an argument as positional or named: `parsing::parsers.positional` is
+positional, all other variants are named. The validation category is derived
+from `T` when the helper is expanded.
 
 Write the parser overload:
 
@@ -74,26 +77,30 @@ fn parsing::parser(
     if current.len < 2 || current[0] != kind.marker {
         return gander::ParserResult.noMatch;
     }
-    if current[1..] != argument.name {
+    if !gander::hasName(argument.names, current[1..]) {
         return gander::ParserResult.noMatch;
     }
     if !ctx.has(1) {
-        ctx.fail("Missing value for #", argument.name);
+        ctx.fail("Missing value for #", argument.names[0]);
         return gander::ParserResult.failed;
     }
 
-    ctx.record(argument.name, ctx.peek(1));
+    ctx.record(argument.names[0], ctx.peek(1));
     ctx.advance(2);
     gander::ParserResult.matched
 }
 ```
+
+The parser checks every name in `argument.names`, so an alias such as `def`
+works the same as the canonical `define` name. It records the value under
+`argument.names[0]` so handlers always read the canonical name.
 
 Declare the argument and read it normally:
 
 ```goose
 const arguments: Argument[:] = arguments([
     positional<const u8[:]>("target"),
-    hashOption("define", "Compiler definition"),
+    hashOption(["define", "def"], "Compiler definition"),
 ]);
 
 fn exec(_: CLI.build, ctx: ExecContext&) {
@@ -125,7 +132,7 @@ ctx.peek(1)               // next token
 ctx.remaining()           // tokens from the current index
 ctx.advance()             // consume one token
 ctx.advance(2)            // consume two tokens
-ctx.record(name, text)    // record a value for the current command
+ctx.record(name, text)    // record a value under the canonical argument name
 ctx.fail(message)         // record an error
 ctx.fail(message, detail) // record an error with a detail
 ctx.requestHelp()         // request help for the current command
@@ -159,7 +166,7 @@ enum parsing::parsers {
 ```goose
 fn windowsOption(name: const u8[:], desc: const u8[:] = "") -> Argument {
     return gander::makeRequiredArgument<const u8[:]>(
-        name,
+        [name],
         parsing::parsers.windowsOption { prefix: '/' },
         desc,
     );
@@ -173,6 +180,8 @@ declaration storage, so text metadata can live in the payload too. The default
 declaration helper expands `parsing::parsers` directly to construct the payload,
 and `sentinelTokens` decodes recorded text: the marker-less default decodes to an
 empty token list and captured values decode as their length-prefixed tokens.
+`Argument` has one required metadata field, `names`; declaration helpers that
+only support one name wrap it as `[name]`.
 
 ## Default examples
 

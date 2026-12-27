@@ -50,6 +50,11 @@ second is the declared argument. The third is the parser context.
 Dispatch is flat: the core expands `parsing::parsers` with `const for` and calls
 the matching overload. Parsers never call one another as fallbacks.
 
+`argument.names` is the declared name list with the canonical name first and
+aliases after it. A named parser should match every name it accepts and always
+call `ctx.record` with the canonical `argument.names[0]` so subsequent lookup
+uses the canonical slot.
+
 ### `ParserResult`
 
 | Variant | Meaning |
@@ -74,7 +79,7 @@ Passed as `ctx: ParserContext&` to a parser.
 | `ctx.peek(offset)` | Token at `ctx.index + offset`. |
 | `ctx.remaining()` | Tokens from `ctx.index` to the end. |
 | `ctx.advance(count?)` | Advance `ctx.index`; the default is one token. |
-| `ctx.record(name, text)` | Record text for the current command. |
+| `ctx.record(name, text)` | Record text for the current command using the canonical argument name. |
 | `ctx.fail(message)` | Record a parse error for the current command. |
 | `ctx.fail(message, detail)` | Record a parse error with an appended detail. |
 | `ctx.requestHelp()` | Request help for the current command. |
@@ -103,9 +108,12 @@ let cli .= gander::CLI<CLI>(
 
 Creates a root command without an enum tree. Use `command` to add subcommands.
 
-### `command(command, name, shortdesc?, desc?)`
+### `command(command, name, shortdesc?, desc?, aliases?)`
 
-Adds a subcommand to an existing command and returns it.
+Adds a subcommand to an existing command and returns it. `aliases` is an
+optional `const u8[:][:]` list of extra names; `name` remains canonical and
+first. Sibling command names and aliases must be unique, and command names or
+aliases cannot start with `-`.
 
 ### `addCommands<T>(command, value)`
 
@@ -120,18 +128,29 @@ Command variants read these fields:
 | --- | --- | --- |
 | `shortdesc` | `u8[:]` | Short description for help output. |
 | `desc` | `u8[:]` | Long description for help output. |
+| `aliases` | `const u8[:][..N]` (typical) | Extra command names; the variant name is canonical and first. |
 | `arguments` | `Argument[:]` | Declarations built with `arguments([...])`. |
 | `commands` | enum type | Nested subcommands. |
 
-Variant names become command names without conversion. Use `arguments([])` for a
-command with no arguments.
+Variant names become canonical command names without conversion. Declare
+aliases with a fixed-capacity slice so the enum field is fixed-size inside a
+fixed-layout command tree:
+
+```goose
+const aliases: const u8[:][..4] = ["i", "add"],
+```
+
+Sibling command names and aliases must not collide, and command names or
+aliases cannot start with `-`. Use `arguments([])` for a command with no
+arguments.
 
 ## Argument declarations
 
 ### `arguments(args)`
 
 Builds a declaration-order `Argument[:]` from `Argument` declarations. It
-rejects duplicate names and copies names, descriptions, defaults, and text
+rejects empty names, names starting with `-`, and duplicate names within one
+argument or across the list. It copies names, descriptions, defaults, and text
 parser payload fields into pooled storage. Declaration order also sets
 positional order.
 
@@ -153,9 +172,30 @@ Creates a required value option of type `T`.
 Creates a value option with a default. A text default uses this three-argument
 form so it is not read as a description.
 
+### `option<T>(names, desc?)`
+
+Creates a required value option with one or more names. `names` is a name list
+(`const u8[:][:]` or an array literal); the first name is canonical and the
+rest are aliases.
+
+### `option<T>(names, value, desc?)`
+
+Creates a value option with a default and one or more names.
+
 ### `flag(name, desc?)`
 
 Creates an optional boolean flag. It defaults to `false`.
+
+### `flag(names, desc?)`
+
+Creates an optional boolean flag with one or more names; the first name is
+canonical and the rest are aliases.
+
+Named arguments use bare names, not full token spellings. A one-character name
+uses the short form `-x`; a longer name uses `--name`. This applies to canonical
+names and aliases alike. Names cannot start with `-`, and `h` and `help` are
+reserved for help. Aliases and canonical names share one namespace per command,
+so every declared name on a command must be unique.
 
 ### `sentinel(name, marker, desc?)`
 
@@ -181,21 +221,27 @@ The declaration record returned by the helpers:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `name` | `const u8[:]` | Argument name. |
+| `names` | `const u8[:][:]` | Declared names; the first is canonical and the rest are aliases. |
 | `desc` | `const u8[:]` | Help description. |
 | `kind` | `parsing::parsers` | Parser variant. |
 | `defaultText` | `const u8[:]` | Rendered default text. |
 | `required` | `bool` | Whether validation requires the argument. |
 
-### `makeRequiredArgument<T>(name, kind, desc?)`
+`positional` and `sentinel` declarations keep a single name. Help output lists
+the canonical name first followed by aliases. Validation errors use the
+canonical name.
 
-The public constructor used by argument files for a required argument. Pass a
-`parsing::parsers` variant value directly.
+### `makeRequiredArgument<T>(names, kind, desc?)`
 
-### `makeDefaultArgument<T>(name, kind, value, desc?)`
+The public constructor used by argument files for a required argument. `names`
+is a name list; the first entry is canonical. Most single-name helpers pass
+`[name]`. Pass a `parsing::parsers` variant value directly.
+
+### `makeDefaultArgument<T>(names, kind, value, desc?)`
 
 The public constructor used by argument files for an argument with a default.
-Pass a `parsing::parsers` variant value directly.
+`names` is a name list; the first entry is canonical. Pass a `parsing::parsers`
+variant value directly.
 
 ## Exec context
 
@@ -222,6 +268,9 @@ sources live in runtime-owned per-invocation storage; `ExecContext` carries only
 the invocation id used to locate them. Frames and shared runtime storage remain
 valid while a nested invocation runs, so `ctx` and its `root`/`command` links can
 still be used after a nested `run` returns.
+`getArg` and `getSource` look up arguments by their canonical (first) name only:
+using an alias reports unknown/unset, even though the parser accepts aliases on
+the command line and stores the value under the canonical name.
 
 ### Argument sources
 
