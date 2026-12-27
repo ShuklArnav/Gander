@@ -4,15 +4,16 @@ enum ProjectCommands {
         const desc:      u8[:] = "Show active projects, with optional owner and archived filters.",
         const arguments: Argument[:] = arguments([
             option<const u8[:]>("owner", "", "Only show projects owned by this user"),
-            flag("all", "Include archived projects"),
+            flag(["all", "a"], "Include archived projects"),
         ]),
     },
     create {
-        const shortdesc: u8[:] = "Create a project",
-        const desc:      u8[:] = "Create a project record with an optional owner and visibility.",
+        const shortdesc: u8[:]            = "Create a project",
+        const desc:      u8[:]            = "Create a project record with an optional owner and visibility.",
+        const aliases:   const u8[:][..4] = ["c"],
         const arguments: Argument[:] = arguments([
             positional<const u8[:]>("name", "Human-readable project name"),
-            option<const u8[:]>("owner", "", "Project owner"),
+            option<const u8[:]>(["owner", "o"], "", "Project owner"),
             option<const u8[:]>("template", "", "Name of a project template"),
             flag("private", "Mark the project as private"),
         ]),

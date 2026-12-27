@@ -9,11 +9,12 @@ enum TaskCommands {
         ]),
     },
     add {
-        const shortdesc: u8[:] = "Add a task",
-        const desc:      u8[:] = "Add a task to a project with an optional priority and due date.",
+        const shortdesc: u8[:]            = "Add a task",
+        const desc:      u8[:]            = "Add a task to a project with an optional priority and due date.",
+        const aliases:   const u8[:][..4] = ["a"],
         const arguments: Argument[:] = arguments([
             positional<const u8[:]>("title", "Task title"),
-            option<const u8[:]>("project", "", "Project slug or identifier"),
+            option<const u8[:]>(["project", "proj"], "", "Project slug or identifier"),
             option<const u8[:]>("priority", "", "Task priority"),
             option<const u8[:]>("due", "", "Due date, for example 2026-12-15"),
             flag("blocked", "Mark the task as blocked"),

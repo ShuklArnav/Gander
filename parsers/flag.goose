@@ -3,7 +3,17 @@ fn flag(
     name: const u8[:],
     desc: const u8[:] = "",
 ) -> gander::Argument {
-    gander::makeDefaultArgument<bool>(name, parsing::parsers.flag, false, desc)
+    flag([name], desc)
+}
+
+// A boolean flag with one or more names. The first name is canonical, and
+// one-character names use the short `-x` form.
+fn flag(
+    names: const u8[:][:],
+    desc:  const u8[:] = "",
+) -> gander::Argument {
+    gander::validateNamedArgumentNames(names);
+    gander::makeDefaultArgument<bool>(names, parsing::parsers.flag, false, desc)
 }
 
 fn parsing::parser(
@@ -12,25 +22,18 @@ fn parsing::parser(
     ctx:      gander::ParserContext&,
 ) -> gander::ParserResult {
     let current = ctx.token();
-    if current.len < 3 { return gander::ParserResult.noMatch; }
-    if current[..2] != "--" {
+    let namePart = gander::tokenNameBeforeEquals(current);
+    if !gander::namesMatchTokenName(argument.names, namePart) {
         return gander::ParserResult.noMatch;
     }
 
-    const equals = current.position('=');
-    const name = if equals >= 0 {
-        current[2..equals]
-    } else {
-        current[2..]
-    };
-    if name != argument.name { return gander::ParserResult.noMatch; }
-
+    let equals = current.position('=');
     if equals >= 0 {
         ctx.fail("Flag does not take a value: ", current);
         return gander::ParserResult.failed;
     }
 
-    ctx.record(argument.name, "true");
+    ctx.record(argument.names[0], "true");
     ctx.advance();
     gander::ParserResult.matched
 }

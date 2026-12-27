@@ -60,7 +60,7 @@ recursive fn dispatch<T>(
     assert(command);
 
     const for <NAME, VARIANT> in variants<T> {
-        if command.name == NAME {
+        if command.names[0] == NAME {
             let variant = VARIANT { .. };
             let rootLink:    Command? = root;
             let commandLink: Command? = command;

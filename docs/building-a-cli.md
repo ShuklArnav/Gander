@@ -62,11 +62,17 @@ Add a variant to use an extension. A custom parser set imports the individual
 
 - `shortdesc` sets the short command description.
 - `desc` sets the long command description.
+- `aliases` lists optional extra command names. The variant name is canonical
+  and always first. Use a fixed-capacity slice such as
+  `const aliases: const u8[:][..4] = ["s", "srv"],`; siblings must not collide,
+  and aliases cannot start with `-`.
 - `commands` names an enum containing nested command variants.
 - `arguments` contains a declaration-order `Argument[:]` list built from
   declaration helpers. The order of declarations sets positional order.
 
-Variant names become command names without conversion.
+Variant names become canonical command names without conversion. A token that
+matches a command alias selects the same variant and runs the same `exec`
+callback.
 
 Value types are declared in the helper's type parameter. `positional<T>` and
 `option<T>` are required when called with a name and optional description; the
@@ -75,16 +81,28 @@ overloads take a typed default. `flag` creates a boolean that defaults to
 `false`. A text default uses the three-argument form so it is not read as a
 description.
 
-Handlers take `ExecContext&` and read command values by name with `getArg<T>`.
-Use `getArg<const u8[:]>`, `getArg<bool>`, or `getArg<i64>` for built-in values,
-and `getArg<T>` for a custom type. Use `getSource` to distinguish commandline
-values from defaults; it returns `gander::ArgumentSource.commandline`,
-`gander::ArgumentSource.default`, or `gander::ArgumentSource.unset`. A child command reads
-ancestor values through `ctx.parent` or `ctx.findRoot()`. `getArg` returns
-`T, bool`; the trailing `bool` is false when the name is unknown or unset, or
-when stored text cannot be converted. In a single-value context the first result
-is returned, so `let port = ctx.getArg<i64>("port")` still works. Unknown names
-do not abort. For a command without arguments, declare
+`flag` and `option` also accept a name list, for example
+`flag(["all", "a"], "Include everything")` or
+`option<i64>(["port", "p"], 8080, "Listening port")`. The first name is
+canonical and the rest are aliases. Names are bare identifiers: one-character
+names map to `-x`, longer names map to `--name`, and matching accepts every
+name in the list. `positional` and `sentinel` keep a single name. Duplicate
+names on one command are rejected, as are names starting with `-` and the
+reserved help names `h` and `help`.
+
+Handlers take `ExecContext&` and read command values by canonical name with
+`getArg<T>`. Use `getArg<const u8[:]>`, `getArg<bool>`, or `getArg<i64>` for
+built-in values, and `getArg<T>` for a custom type. Use `getSource` to
+distinguish commandline values from defaults; it returns
+`gander::ArgumentSource.commandline`, `gander::ArgumentSource.default`, or
+`gander::ArgumentSource.unset`. Parsing an alias records the value under the
+canonical name; looking up an alias with `getArg` or `getSource` reports
+unknown/unset. A child command reads ancestor values through `ctx.parent` or
+`ctx.findRoot()`. `getArg` returns `T, bool`; the trailing `bool` is false when
+the name is unknown or unset, or when stored text cannot be converted. In a
+single-value context the first result is returned, so
+`let port = ctx.getArg<i64>("port")` still works. Unknown names do not abort.
+For a command without arguments, declare
 `arguments: Argument[:] = arguments([])`.
 
 Custom types are converted from recorded text by a
@@ -127,6 +145,7 @@ enum CLI {
     project {
         const shortdesc: u8[:] = "",
         const desc:      u8[:] = "",
+        const aliases:   const u8[:][..4] = ["p", "prj"],
         const arguments: Argument[:] = arguments([]),
         const commands:  ProjectCommands,
     },
@@ -152,7 +171,9 @@ fn exec(_: ProjectCommands.start, _ctx: ExecContext&) {}
 The root callback runs on every invocation. After parsing and validation
 succeed without a help request or stop, Gander calls each selected command
 callback in root-to-leaf order. A selected group callback runs even when no
-child command is selected.
+child command is selected. Matching `p`, `prj`, or `project` selects the same
+`CLI.project` variant and runs its callback. Help lists canonical names first
+followed by aliases.
 
 Define a root `fn exec(ctx: ExecContext&)` overload and an `exec` overload for
 each command variant intended to run. Command handlers take `ExecContext&` as a

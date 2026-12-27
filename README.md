@@ -32,6 +32,7 @@ Gander is an extremely thin wrapper with out-of-the-box-like defaults.
 ## Features
 
 - Define commands and nested subcommands with enum variants and fields.
+- Give commands and named arguments aliases; the first name is canonical.
 - Parse flags, value options, required positionals, and trailing sentinel
   arguments.
 - Add short descriptions, long descriptions, and nested help output.
@@ -119,7 +120,7 @@ enum parsing::parsers {
 
 fn windowsFlag(name: const u8[:], desc: const u8[:] = "") -> Argument {
     return gander::makeDefaultArgument<bool>(
-        name,
+        [name],
         parsing::parsers.windowsFlag,
         false,
         desc,
@@ -135,11 +136,11 @@ fn parsing::parser(
     if current.len < 2 || current[0] != '/' {
         return gander::ParserResult.noMatch;
     }
-    if current[1..] != argument.name {
+    if current[1..] != argument.names[0] {
         return gander::ParserResult.noMatch;
     }
 
-    ctx.record(argument.name, "true");
+    ctx.record(argument.names[0], "true");
     ctx.advance();
     gander::ParserResult.matched
 }
@@ -147,7 +148,9 @@ fn parsing::parser(
 
 Dispatch is compile-time and flat: the core expands the user's
 `parsing::parsers` enum and calls the matching `parsing::parser` overload. A
-parser never calls another parser as a fallback. See
+parser never calls another parser as a fallback. `Argument.names` holds the
+canonical name first followed by any aliases; match every entry to accept
+aliases, and record values under the canonical `argument.names[0]`. See
 [Custom parsers](docs/custom-parsers.md).
 
 ## Parsing and validation
@@ -210,6 +213,7 @@ enum CLI {
     serve {
         const shortdesc: u8[:] = "Start the server",
         const desc:      u8[:] = "Start the development server",
+        const aliases:   const u8[:][..4] = ["s", "srv"],
         const arguments: Argument[:] = arguments([]),
         const commands:  ServerCommands,
     },
@@ -245,30 +249,46 @@ fn exec(_: ServerCommands.stop, _ctx: ExecContext&) {}
 ```
 
 - `shortdesc` and `desc` control command help text.
+- `aliases` lists extra command names. The variant name is canonical and always
+  first; use a fixed-capacity slice such as `const u8[:][..4]` for the enum
+  field.
 - `commands` names a nested enum type.
 - `arguments` is an `Argument[:]` list built from argument declarations.
-- Variant names become command names without additional conversion.
+- Variant names become canonical command names without additional conversion.
+  Sibling commands and aliases must be unique and command names cannot start
+  with `-`.
 
-`arguments([ ... ])` validates duplicate names and copies declarations into
-pooled storage. Use `positional<T>(name, desc?)` and `option<T>(name, desc?)`
-for required values, and the `positional<T>(name, value, desc?)` and
-`option<T>(name, value, desc?)` overloads for defaults. A text default uses the
-three-argument form so it is not read as a description:
-`positional<const u8[:]>("name", "world", "")`. `flag(name, desc?)` declares a
-boolean flag that defaults to `false`. `sentinel(name, marker, desc?)` captures
-its marker and every token after it. Decode a sentinel value with
+`arguments([ ... ])` validates duplicate names across all names and copies
+declarations into pooled storage. Use `positional<T>(name, desc?)` and
+`option<T>(name, desc?)` for required values, and the
+`positional<T>(name, value, desc?)` and `option<T>(name, value, desc?)`
+overloads for defaults. A text default uses the three-argument form so it is
+not read as a description: `positional<const u8[:]>("name", "world", "")`.
+`flag(name, desc?)` declares a boolean flag that defaults to `false`.
+
+`flag` and `option` also accept a name list (`const u8[:][:]` or an array
+literal) such as `flag(["all", "a"], "Include everything")` or
+`option<i64>(["port", "p"], 8080, "Listening port")`. The first name is
+canonical and the remaining names are aliases. One-character names use the
+short form `-x`; longer names use `--name`, so `["all", "a"]` accepts `--all`
+and `-a`. Names are bare identifiers without leading `-`, `h` and `help` are
+reserved for help, and duplicate names on one command are rejected.
+`positional` and `sentinel` keep one name. `sentinel(name, marker, desc?)`
+captures its marker and every token after it; decode a sentinel value with
 `let tokens, valid = sentinelTokens(ctx.getArg<const u8[:]>("args"));`.
 
 Read command values with `ctx.getArg<T>(name)` and their origin with
 `ctx.getSource(name)`, which returns `gander::ArgumentSource.commandline`,
-`gander::ArgumentSource.default`, or `gander::ArgumentSource.unset`. Each callback reads its own
-command's values; descendant callbacks reach root and ancestor values through
-`ctx.parent` or `ctx.findRoot()`. `getArg` returns `T, bool`; the trailing `bool`
-is false when the name is unknown or unset, or when the recorded text cannot be
-converted to `T`. In a single-value context the first result is returned, so
-`let port = ctx.getArg<i64>("port")` still works. Unknown names do not abort.
-Value options and positionals without defaults are required. Use `arguments([])`
-for commands with no arguments.
+`gander::ArgumentSource.default`, or `gander::ArgumentSource.unset`. Read by
+the canonical name: parsing one of an argument's aliases records the value
+under its canonical name, while looking up an alias reports unknown/unset.
+Each callback reads its own command's values; descendant callbacks reach root
+and ancestor values through `ctx.parent` or `ctx.findRoot()`. `getArg` returns
+`T, bool`; the trailing `bool` is false when the name is unknown or unset, or
+when the recorded text cannot be converted to `T`. In a single-value context
+the first result is returned, so `let port = ctx.getArg<i64>("port")` still
+works. Unknown names do not abort. Value options and positionals without
+defaults are required. Use `arguments([])` for commands with no arguments.
 
 ### Custom argument types
 
@@ -317,13 +337,14 @@ passed to the two-argument form:
 form, so define `fn validation::repr(value: T) -> u8[>..]` for a custom type
 whose default should parse back predictably.
 
-A flag is written as `--name`; a value option accepts either `--name=value` or
-a value in the next token. `--` ends named parsing, and `-h`/`--help` request
-help. Positionals are ordered as declared in the `arguments` list. The default
-parser rejects unknown options, invalid typed values, missing required
-arguments, and extra positionals. A defaulted positional can be omitted before a
-child command; a matching child command name takes precedence over remaining
-optional positionals.
+A flag is written as `--name` (or `-x` for a one-character name); a value option
+accepts either `--name=value` or a value in the next token, including the same
+forms for aliases. `--` ends named parsing, and `-h`/`--help` request help.
+Positionals are ordered as declared in the `arguments` list. The default parser
+rejects unknown options, invalid typed values, missing required arguments, and
+extra positionals. A defaulted positional can be omitted before a child
+command; a matching child command name or alias takes precedence over remaining
+optional positionals. Help lists canonical names first followed by aliases.
 
 ## Running the example
 
@@ -375,6 +396,7 @@ test/
     registry.goose   Custom parser variant example
     lifecycle.goose  Stop, error, and help lifecycle example
     sentinel.goose   Trailing capture example
+    aliases.goose    Command and argument alias example
 ```
 
 ## Contributing

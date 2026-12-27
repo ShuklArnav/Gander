@@ -92,7 +92,7 @@ fn requestHelp(session: ParseSession&, command: Command&) {
 fn findChild(command: Command&, name: const u8[:]) -> Command? {
     let index = command._commands.find_index() {
         assert(it);
-        it.name == name
+        hasName(it.names, name)
     };
     if index < 0 { return null; }
     command._commands[index]
@@ -119,7 +119,7 @@ fn findPositionalArgument(command: Command&, positionalIndex: i64) -> i64 {
 }
 
 fn findArgumentIndex(command: Command&, name: const u8[:]) -> i64 {
-    command._arguments.find_index() { it.name == name }
+    command._arguments.find_index() { it.names[0] == name }
 }
 
 // Walk the token list once, keeping the current command's schema active. Root
@@ -232,7 +232,7 @@ fn validateCommand(command: Command&, session: ParseSession&) -> bool {
             "Missing required argument: (",
             getArgumentTypeName(argument.kind),
             ") ",
-            argument.name,
+            argument.names[0],
         ));
     }
 

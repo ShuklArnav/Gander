@@ -9,7 +9,7 @@ namespace gander;
 // A single argument declaration. `kind` is a user-defined parser variant.
 // `defaultText` is the rendered default, used when `required` is false.
 struct Argument {
-    const name:        u8[:],
+    const names:       const u8[:][:],
     const desc:        u8[:],
     const defaultText: u8[:],
     required: bool,
@@ -25,7 +25,7 @@ struct Argument {
 // `_arguments` is the declaration-order list, including both positional and
 // non-positional arguments.
 struct Command {
-    name:       const u8[:],
+    names:      const u8[:][:],
     shortdesc:  const u8[:],
     desc:       const u8[:],
     _id:        i64,

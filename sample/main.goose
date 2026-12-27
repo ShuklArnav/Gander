@@ -15,10 +15,10 @@ fn main() {
     print("\x1b[31m", "Test 1", "\x1b[0m");
     cli.run<CLI>([
         "work",
-        "project",
-        "create",
+        "p",
+        "c",
         "Orion migration",
-        "--owner",
+        "-o",
         "alex",
         "--private",
     ]);

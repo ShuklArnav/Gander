@@ -6,14 +6,30 @@ namespace gander;
 /* Command pools  */
 /******************/
 
+fn validateCommandNames(names: const u8[:][:]) {
+    if names.len == 0 { abort("command must have at least one name"); }
+    var seen = dictionary<const u8[:], bool> {};
+    for name in names {
+        if name.len == 0 { abort("command names must not be empty"); }
+        if name[0] == '-' {
+            abort("command names must not start with '-'");
+        }
+        if !seen.insert(name, true) {
+            abort("command names must be unique");
+        }
+    }
+}
+
 // Create a new `Command`.
 fn make(
-    name:      const u8[:],
+    names:     const u8[:][:],
     shortdesc: const u8[:],
     desc:      const u8[:],
 ) -> Command& {
+    validateCommandNames(names);
+    let storedNames = persistNames(names);
     commandpool.alloc_ref(Command {
-        name:       name,
+        names:      storedNames,
         shortdesc:  shortdesc,
         desc:       desc,
         _id:        commandpool.items.len,
@@ -34,7 +50,7 @@ fn CLI(
     desc:          const u8[:] = "",
     rootArguments: Argument[:] = arguments([]),
 ) -> Command& {
-    let root .= make(name, "", desc);
+    let root .= make([name], "", desc);
     addArguments(root, rootArguments);
     root
 }
@@ -56,15 +72,28 @@ fn CLI<T>(
 fn command(
     command:   Command&,
     name:      const u8[:],
-    shortdesc: const u8[:] = "",
-    desc:      const u8[:] = "",
+    shortdesc: const u8[:]    = "",
+    desc:      const u8[:]    = "",
+    aliases:   const u8[:][:] = [],
 ) -> Command& {
-    let child .= make(name, shortdesc, desc);
+    var names: const u8[:][>..] = [];
+    names.push(name);
+    names.append(aliases);
+    let child .= make(names[..], shortdesc, desc);
     appendCommand(command, child);
     child
 }
 
 fn appendCommand(command: Command&, child: Command&) {
+    for existing in command._commands {
+        assert(existing);
+        for name in child.names {
+            if hasName(existing.names, name) {
+                abort("command names must be unique");
+            }
+        }
+    }
+
     let index = command._commands.len;
     command._commands = commands.realloc_slice(command._commands, index + 1);
     command._commands[index] .= child;
@@ -90,7 +119,14 @@ recursive fn command<T>(com: Command&) -> Command& {
             }
         }
 
-        let child .= make(NAME, shortdesc, desc);
+        var names: const u8[:][>..] = [];
+        names.push(NAME);
+        const for <PROP, ACCESSOR> in fields<VARIANT> {
+            const if PROP == "aliases" {
+                names.append(variant.ACCESSOR);
+            }
+        }
+        let child .= make(names[..], shortdesc, desc);
         const for <PROP, ACCESSOR> in fields<VARIANT> {
             const if PROP == "arguments" {
                 addArguments(child, variant.ACCESSOR);
@@ -111,12 +147,16 @@ recursive fn command<T>(com: Command&) -> Command& {
 fn addArguments(command: Command&, args: Argument[:]) {
     var seen = dictionary<const u8[:], bool> {};
     for existing in command._arguments {
-        seen.insert(existing.name, true);
+        for name in existing.names {
+            seen.insert(name, true);
+        }
     }
 
     for argument in args {
-        if !seen.insert(argument.name, true) {
-            abort("argument names must be unique");
+        for name in argument.names {
+            if !seen.insert(name, true) {
+                abort("argument names must be unique");
+            }
         }
     }
 
