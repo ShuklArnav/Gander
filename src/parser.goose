@@ -35,7 +35,7 @@ fn loadArguments(session: ParseSession&, source) {
 
 fn setParseError(
     session: ParseSession&,
-    command: CommandLink&,
+    command: CommandLink,
     message: const u8[:],
 ) {
     if session.errorText.len != 0 { return; }
@@ -48,7 +48,7 @@ fn setParseError(
 
 fn setParseError(
     session: ParseSession&,
-    command: CommandLink&,
+    command: CommandLink,
     message: const u8[:],
     detail:  const u8[:],
 ) {
@@ -62,7 +62,7 @@ fn setParseError(
 
 fn fail(
     session: ParseSession&,
-    command: CommandLink&,
+    command: CommandLink,
     message: const u8[:],
 ) -> bool {
     setParseError(session, command, message);
@@ -71,7 +71,7 @@ fn fail(
 
 fn fail(
     session: ParseSession&,
-    command: CommandLink&,
+    command: CommandLink,
     message: const u8[:],
     detail:  const u8[:],
 ) -> bool {
@@ -79,7 +79,7 @@ fn fail(
     false
 }
 
-fn requestHelp(session: ParseSession&, command: CommandLink&) {
+fn requestHelp(session: ParseSession&, command: CommandLink) {
     session.helpRequested = true;
     let link: CommandLink? = commandpool.items[command._id];
     session.helpCommand .= link;
@@ -89,7 +89,7 @@ fn requestHelp(session: ParseSession&, command: CommandLink&) {
 /* Default traversal */
 /*********************/
 
-fn findChild(command: CommandLink&, name: const u8[:]) -> Command? {
+fn findChild(command: CommandLink, name: const u8[:]) -> Command? {
     let index = command._commands.find_index() {
         assert(it);
         hasName(it.names, name)
@@ -98,7 +98,7 @@ fn findChild(command: CommandLink&, name: const u8[:]) -> Command? {
     command._commands[index]
 }
 
-fn canSelectChild(command: CommandLink&, positionalIndex: i64) -> bool {
+fn canSelectChild(command: CommandLink, positionalIndex: i64) -> bool {
     var seen: i64 = 0;
     for argument in command._arguments {
         if getArgumentTypeName(argument.kind) != "positional" { continue; }
@@ -108,7 +108,7 @@ fn canSelectChild(command: CommandLink&, positionalIndex: i64) -> bool {
     true
 }
 
-fn findPositionalArgument(command: CommandLink&, positionalIndex: i64) -> i64 {
+fn findPositionalArgument(command: CommandLink, positionalIndex: i64) -> i64 {
     var seen: i64 = 0;
     for i in 0..command._arguments.len {
         if getArgumentTypeName(command._arguments[i].kind) != "positional" { continue; }
@@ -118,14 +118,14 @@ fn findPositionalArgument(command: CommandLink&, positionalIndex: i64) -> i64 {
     -1
 }
 
-fn findArgumentIndex(command: CommandLink&, name: const u8[:]) -> i64 {
+fn findArgumentIndex(command: CommandLink, name: const u8[:]) -> i64 {
     command._arguments.find_index() { it.names[0] == name }
 }
 
 // Walk the token list once, keeping the current command's schema active. Root
 // arguments are live until a child is selected; after that the child's schema
 // is the only one that parses tokens.
-fn parseTokens(root: CommandLink&, session: ParseSession&) -> bool {
+fn parseTokens(root: CommandLink, session: ParseSession&) -> bool {
     let rootLink: CommandLink? = commandpool.items[root._id];
     session.selected.push(rootLink);
 
@@ -212,7 +212,7 @@ fn parseTokens(root: CommandLink&, session: ParseSession&) -> bool {
 /* Validation        */
 /*********************/
 
-fn validateCommand(command: CommandLink&, session: ParseSession&) -> bool {
+fn validateCommand(command: CommandLink, session: ParseSession&) -> bool {
     var parsedArguments = dictionary<i64, bool> {};
     for parsed in session.values {
         if !sameCommand(parsed.command, command) { continue; }
@@ -274,7 +274,7 @@ fn rememberParseError(text: const u8[:]) {
 
 // Parse and validate an explicit argument list. This is the standalone helper
 // used by tests and by callers that want the parse result without dispatch.
-fn parse(command: CommandLink&, source) -> bool {
+fn parse(command: CommandLink, source) -> bool {
     var session = ParseSession { .. };
     loadArguments(session, source);
 

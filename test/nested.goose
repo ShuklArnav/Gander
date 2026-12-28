@@ -82,8 +82,8 @@ fn exec(_: CLI.leaf, ctx: ExecContext&) {
     let command .= ctx.command;
     assert(root);
     assert(command);
-    assert(root.name == "nested");
-    assert(command.name == "leaf");
+    assert(root.names[0] == "nested");
+    assert(command.names[0] == "leaf");
     let tag = ctx.getArg<const u8[:]>("tag");
     let depth = ctx.getArg<i64>("depth");
     if leafRuns == 1 {
@@ -108,8 +108,8 @@ recursive fn exec(_: CLI.recurse, ctx: ExecContext&) {
     let command .= ctx.command;
     assert(root);
     assert(command);
-    assert(root.name == "nested");
-    assert(command.name == "recurse");
+    assert(root.names[0] == "nested");
+    assert(command.names[0] == "recurse");
     if recurseRuns < 64 {
         root.run<CLI>(["nested", "recurse", "--marker", "deep"]);
     }
@@ -118,8 +118,8 @@ recursive fn exec(_: CLI.recurse, ctx: ExecContext&) {
     let afterCommand .= ctx.command;
     assert(afterMarker == "deep");
     assert(afterCommand);
-    assert(afterCommand.name == "recurse");
-    assert(root.name == "nested");
+    assert(afterCommand.names[0] == "recurse");
+    assert(root.names[0] == "nested");
     recurseOk = recurseOk && afterMarker == marker;
 }
 
